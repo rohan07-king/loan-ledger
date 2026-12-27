@@ -1,0 +1,1948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B4EA2" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>Personal Loan &amp; EMI Ledger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif']
+          },
+          colors: {
+            royal: '#0B4EA2',
+            royalDark: '#083A7A'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #F3F6FA;
+      color: #0F172A;
+      overflow-x: hidden;
+      margin: 0;
+      padding: 0;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .nowrap-badge {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #printArea, #printArea * {
+        visibility: visible;
+      }
+      #printArea {
+        position: fixed;
+        inset: 0;
+        background: #FFFFFF;
+        padding: 20px;
+        z-index: 99999;
+      }
+    }
+  </style>
+  <!-- Firebase Compat SDK (Auth + Firestore Subcollection Sync) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+</head>
+<body class="antialiased bg-[#F3F6FA] text-slate-900 min-h-screen">
+
+  <!-- Toast Banner -->
+  <div id="toastBanner"
+    class="fixed top-3 left-1/2 -translate-x-1/2 z-[120] hidden max-w-[92vw] px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-medium shadow-xl border border-slate-700/60 pointer-events-none whitespace-nowrap truncate">
+  </div>
+
+  <!-- ==================== 0. AUTHENTICATION SCREEN ==================== -->
+  <section id="authView" class="min-h-screen bg-[#0B4EA2] flex items-center justify-center p-3">
+    <div class="w-full max-w-sm bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-200/80">
+      <div class="bg-gradient-to-b from-[#0B4EA2] to-[#083A7A] px-4 py-3.5 text-center text-white">
+        <div class="w-9 h-9 mx-auto rounded-xl bg-white text-[#0B4EA2] flex items-center justify-center shadow-xs mb-1.5">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </div>
+        <h1 class="text-sm font-bold tracking-tight whitespace-nowrap">Personal Loan &amp; EMI Ledger</h1>
+        <p class="text-[10px] text-blue-100 mt-0.5 truncate">Official personal loan &amp; repayment tracker</p>
+      </div>
+
+      <div class="p-3.5">
+        <div class="grid grid-cols-2 bg-slate-100 p-0.5 rounded-lg mb-2.5">
+          <button type="button" id="authTabSignIn" data-action="auth-mode-signin"
+            class="py-1.5 text-xs font-semibold rounded-md bg-white text-[#0B4EA2] shadow-xs transition whitespace-nowrap">
+            Sign In
+          </button>
+          <button type="button" id="authTabSignUp" data-action="auth-mode-signup"
+            class="py-1.5 text-xs font-semibold rounded-md text-slate-600 transition whitespace-nowrap">
+            Create Account
+          </button>
+        </div>
+
+        <div id="authErrorBox"
+          class="hidden mb-2 px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-medium">
+        </div>
+
+        <form id="authForm" class="space-y-2" autocomplete="off" novalidate>
+          <div id="authNameWrap" class="hidden">
+            <label for="authNameInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Full Name *</label>
+            <input id="authNameInput" type="text" autocomplete="off" autocapitalize="words" spellcheck="false"
+              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-[#0B4EA2] focus:ring-2 focus:ring-[#0B4EA2]/15" />
+          </div>
+
+          <div>
+            <label for="authEmailInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Email Address *</label>
+            <input id="authEmailInput" type="email" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-[#0B4EA2] focus:ring-2 focus:ring-[#0B4EA2]/15" />
+          </div>
+
+          <div>
+            <label for="authPasswordInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Password *</label>
+            <div class="relative">
+              <input id="authPasswordInput" type="password" autocomplete="new-password" spellcheck="false"
+                class="w-full px-3 py-1.5 pr-9 rounded-lg border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-[#0B4EA2] focus:ring-2 focus:ring-[#0B4EA2]/15" />
+              <button type="button" id="toggleAuthPwdBtn" data-action="toggle-auth-pwd" aria-label="Toggle password visibility"
+                class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-500 hover:text-slate-700 rounded">
+                <svg id="eyeIconOpen" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <svg id="eyeIconClosed" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-5.94"/>
+                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.85 21.85 0 0 1-2.16 3.19"/>
+                  <line x1="1" y1="1" x2="23" y2="23"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="authSubmitBtn"
+            class="w-full py-2 rounded-lg bg-[#0B4EA2] hover:bg-[#083A7A] text-white font-semibold text-xs tracking-wide shadow-xs transition active:scale-[0.99] whitespace-nowrap">
+            SIGN IN
+          </button>
+        </form>
+
+        <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[10px] text-slate-500">
+          <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="11" width="18" height="11" rx="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+          <span class="truncate">Cloud synced with Firebase Firestore</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MAIN APP SHELL ==================== -->
+  <div id="appShell" class="hidden min-h-screen flex flex-col">
+
+    <!-- ==================== 1. HOME SCREEN ==================== -->
+    <section id="homeView" class="flex-1 flex flex-col pb-24">
+      <header class="sticky top-0 z-30 bg-[#0B4EA2] text-white shadow-sm">
+        <div class="max-w-3xl mx-auto px-3 py-2 flex items-center justify-between gap-2">
+          <button type="button" id="homeProfileBtn" data-action="open-readonly-account"
+            class="flex items-center gap-2 text-left min-w-0 rounded-lg py-0.5 pr-2 hover:bg-white/10 transition">
+            <div id="homeAvatar"
+              class="w-8 h-8 rounded-full bg-white text-[#0B4EA2] font-bold text-xs flex items-center justify-center shrink-0">
+              AC
+            </div>
+            <div class="min-w-0">
+              <div id="homeHolderName" class="text-xs sm:text-sm font-bold leading-tight truncate">Account</div>
+              <div id="homeSubtitle" class="text-[10px] text-blue-100 leading-tight truncate">Cloud Sync Active</div>
+            </div>
+          </button>
+
+          <button type="button" id="homeMenuBtn" data-action="home-menu" aria-label="Open menu"
+            class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/15 active:bg-white/25 transition shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="12" cy="5" r="2"/>
+              <circle cx="12" cy="12" r="2"/>
+              <circle cx="12" cy="19" r="2"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="w-full max-w-3xl mx-auto px-3 pt-2 space-y-2">
+        <div class="bg-white rounded-xl shadow-xs border border-slate-200/80 overflow-hidden">
+          <div class="grid grid-cols-2 divide-x divide-slate-200 border-b border-slate-200">
+            <div class="px-2 py-1.5 text-center min-w-0">
+              <div class="text-[9px] font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap truncate">Total Outstanding</div>
+              <div id="kpiOutstanding" class="mt-0.5 text-base sm:text-lg font-extrabold text-[#C62828] tabular-nums whitespace-nowrap truncate">₹0</div>
+            </div>
+            <div class="px-2 py-1.5 text-center min-w-0">
+              <div class="text-[9px] font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap truncate">Monthly EMI</div>
+              <div id="kpiMonthlyEmi" class="mt-0.5 text-base sm:text-lg font-extrabold text-[#0B4EA2] tabular-nums whitespace-nowrap truncate">₹0</div>
+            </div>
+          </div>
+          <div class="grid grid-cols-4 divide-x divide-slate-200">
+            <div class="px-1 py-1 text-center min-w-0">
+              <div class="text-[9px] font-semibold uppercase tracking-tight text-slate-500 whitespace-nowrap truncate">Active Loans</div>
+              <div id="kpiActiveLoans" class="mt-0.5 text-xs font-bold text-[#0B4EA2] tabular-nums whitespace-nowrap truncate">0</div>
+            </div>
+            <div class="px-1 py-1 text-center min-w-0">
+              <div class="text-[9px] font-semibold uppercase tracking-tight text-slate-500 whitespace-nowrap truncate">Closed Loans</div>
+              <div id="kpiClosedLoans" class="mt-0.5 text-xs font-bold text-slate-700 tabular-nums whitespace-nowrap truncate">0</div>
+            </div>
+            <div class="px-1 py-1 text-center min-w-0">
+              <div class="text-[9px] font-semibold uppercase tracking-tight text-slate-500 whitespace-nowrap truncate">Total Loan</div>
+              <div id="kpiTotalLoan" class="mt-0.5 text-xs font-bold text-[#C62828] tabular-nums whitespace-nowrap truncate">₹0</div>
+            </div>
+            <div class="px-1 py-1 text-center min-w-0">
+              <div class="text-[9px] font-semibold uppercase tracking-tight text-slate-500 whitespace-nowrap truncate">Total Paid</div>
+              <div id="kpiTotalPaid" class="mt-0.5 text-xs font-bold text-[#15803D] tabular-nums whitespace-nowrap truncate">₹0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="relative">
+          <svg class="w-4 h-4 text-slate-400 left-3 top-1/2 -translate-y-1/2 absolute pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input id="searchInput" type="search" autocomplete="off"
+            class="w-full pl-9 pr-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-900 shadow-xs focus:outline-none focus:border-[#0B4EA2]" />
+        </div>
+
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-thin">
+          <button type="button" data-filter="all" class="filter-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#0B4EA2] text-white shrink-0 whitespace-nowrap transition">All</button>
+          <button type="button" data-filter="due" class="filter-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white text-slate-600 border border-slate-200 shrink-0 whitespace-nowrap transition">Due Soon / Overdue</button>
+          <button type="button" data-filter="active" class="filter-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white text-slate-600 border border-slate-200 shrink-0 whitespace-nowrap transition">Active</button>
+          <button type="button" data-filter="closed" class="filter-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white text-slate-600 border border-slate-200 shrink-0 whitespace-nowrap transition">Closed</button>
+        </div>
+
+        <div class="flex items-center justify-between bg-white px-3 py-1.5 rounded-lg border border-slate-200/80">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600 whitespace-nowrap">Loan Accounts</span>
+          <span id="lenderCountLabel" class="text-[10px] font-semibold text-slate-500 tabular-nums whitespace-nowrap">0 accounts</span>
+        </div>
+
+        <div id="lenderList" class="space-y-1.5"></div>
+      </main>
+
+      <!-- Floating Add Loan Account Button -->
+      <div class="fixed bottom-4 right-3 sm:right-6 z-40 pointer-events-auto">
+        <button type="button" id="addLoanAccountFab" data-action="open-picker"
+          class="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#15803D] hover:bg-[#166534] text-white font-bold text-xs shadow-lg active:scale-95 transition whitespace-nowrap">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span>ADD LOAN ACCOUNT</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== 2. LENDER PICKER VIEW ==================== -->
+    <section id="pickerView" class="hidden flex-1 flex flex-col bg-[#F3F6FA]">
+      <header class="sticky top-0 z-30 bg-[#0B4EA2] text-white shadow-sm">
+        <div class="max-w-3xl mx-auto px-3 py-2 flex items-center gap-2">
+          <button type="button" id="pickerBackBtn" data-action="picker-back" aria-label="Back"
+            class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/15 transition shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+              <polyline points="15 18 9 12 15 6"/>
+            </svg>
+          </button>
+          <h2 class="text-sm font-bold tracking-tight whitespace-nowrap truncate">Select Loan Account</h2>
+        </div>
+      </header>
+
+      <main class="w-full max-w-3xl mx-auto px-3 pt-2 pb-8 space-y-2">
+        <div class="relative">
+          <svg class="w-4 h-4 text-slate-400 left-3 top-1/2 -translate-y-1/2 absolute pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input id="pickerSearchInput" type="search" autocomplete="off"
+            class="w-full pl-9 pr-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-900 shadow-xs focus:outline-none focus:border-[#0B4EA2]" />
+        </div>
+
+        <button type="button" id="openNewAccountFormBtn" data-action="new-account-form"
+          class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white border border-dashed border-[#0B4EA2]/60 hover:border-[#0B4EA2] text-[#0B4EA2] transition">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="w-6 h-6 rounded-full bg-[#0B4EA2]/10 flex items-center justify-center font-bold text-xs shrink-0">+</div>
+            <span class="font-bold text-xs whitespace-nowrap truncate">Add New Loan Account</span>
+          </div>
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polyline points="9 18 15 12 9 6"/>
+          </svg>
+        </button>
+
+        <div id="pickerList" class="bg-white rounded-xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden shadow-xs"></div>
+      </main>
+    </section>
+
+    <!-- ==================== 3. ADD / EDIT LOAN ACCOUNT FORM VIEW ==================== -->
+    <section id="accountFormView" class="hidden flex-1 flex flex-col bg-[#F3F6FA]">
+      <header class="sticky top-0 z-30 bg-[#0B4EA2] text-white shadow-sm">
+        <div class="max-w-3xl mx-auto px-3 py-2 flex items-center gap-2">
+          <button type="button" id="accountFormBackBtn" data-action="account-form-back" aria-label="Back"
+            class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/15 transition shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+              <polyline points="15 18 9 12 15 6"/>
+            </svg>
+          </button>
+          <h2 id="accountFormTitle" class="text-sm font-bold tracking-tight whitespace-nowrap truncate">Add Loan Account</h2>
+        </div>
+      </header>
+
+      <main class="w-full max-w-3xl mx-auto px-3 pt-3 pb-8">
+        <form id="lenderAccountForm" class="bg-white rounded-xl p-3 border border-slate-200/80 shadow-xs space-y-2.5" novalidate>
+          <div>
+            <label for="lenderNameInput" class="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+              Loan Account / Lender name *
+            </label>
+            <input id="lenderNameInput" type="text" autocomplete="off"
+              class="w-full px-3 py-1.5 rounded-lg border border-[#0B4EA2] text-xs sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0B4EA2]/15" />
+            <p id="lenderNameError" class="hidden mt-1 text-[11px] font-medium text-red-600">Please enter a loan account or lender name.</p>
+          </div>
+
+          <button type="submit" id="saveLenderAccountBtn"
+            class="w-full py-2 rounded-lg bg-[#0B4EA2] hover:bg-[#083A7A] text-white font-bold text-xs tracking-wide shadow-xs transition active:scale-[0.99] whitespace-nowrap">
+            SAVE ACCOUNT
+          </button>
+        </form>
+      </main>
+    </section>
+
+    <!-- ==================== 4. LOAN ACCOUNT DETAIL VIEW ==================== -->
+    <section id="detailView" class="hidden flex-1 flex flex-col pb-20">
+      <header class="sticky top-0 z-30 bg-[#0B4EA2] text-white shadow-sm">
+        <div class="max-w-3xl mx-auto px-2.5 py-2 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <button type="button" id="detailBackBtn" data-action="detail-back" aria-label="Back to home"
+              class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/15 transition shrink-0">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <polyline points="15 18 9 12 15 6"/>
+              </svg>
+            </button>
+
+            <button type="button" id="detailProfileBtn" data-action="open-readonly-lender"
+              class="flex items-center gap-2 text-left min-w-0 py-0.5 pr-2 rounded-lg hover:bg-white/10 transition">
+              <div id="detailAvatar"
+                class="w-8 h-8 rounded-full bg-white text-[#0B4EA2] font-bold text-xs flex items-center justify-center shrink-0">
+                LN
+              </div>
+              <div class="min-w-0">
+                <div id="detailLenderName" class="text-xs sm:text-sm font-bold leading-tight truncate">Lender</div>
+                <div class="text-[10px] text-blue-100 leading-tight truncate">Tap to view details</div>
+              </div>
+            </button>
+          </div>
+
+          <button type="button" id="detailMenuBtn" data-action="detail-menu" aria-label="Account options"
+            class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/15 transition shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="12" cy="5" r="2"/>
+              <circle cx="12" cy="12" r="2"/>
+              <circle cx="12" cy="19" r="2"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="bg-[#0B4EA2] px-3 pb-2">
+          <div class="max-w-3xl mx-auto bg-white rounded-lg px-3 py-1.5 text-slate-900 shadow-xs flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[10px] font-semibold text-slate-500 whitespace-nowrap truncate">Total Outstanding</div>
+              <div id="detailMetaLine" class="text-[10px] text-slate-500 mt-0.5 tabular-nums truncate">0 active • 0 closed • Monthly EMI: ₹0</div>
+            </div>
+            <div id="detailOutstanding" class="text-base sm:text-lg font-extrabold text-[#C62828] tabular-nums whitespace-nowrap shrink-0">₹0</div>
+          </div>
+        </div>
+      </header>
+
+      <main class="w-full max-w-3xl mx-auto px-3 pt-2 space-y-2">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between px-1">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">Individual Loans</span>
+            <span id="detailLoansCount" class="text-[10px] font-semibold text-slate-500 tabular-nums whitespace-nowrap">0 loans</span>
+          </div>
+
+          <div id="detailActiveLoansList" class="space-y-1.5"></div>
+
+          <div id="closedLoansSection" class="hidden space-y-1">
+            <button type="button" id="toggleClosedLoansBtn" data-action="toggle-closed-loans"
+              class="w-full flex items-center justify-between px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 transition">
+              <span class="flex items-center gap-1.5 min-w-0">
+                <span class="w-2 h-2 rounded-full bg-emerald-600 shrink-0"></span>
+                <span id="closedLoansToggleText" class="truncate">Closed Loans (0) • View history</span>
+              </span>
+              <span id="closedLoansChevron" class="shrink-0 ml-2">▾</span>
+            </button>
+            <div id="detailClosedLoansList" class="hidden space-y-1"></div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200/80 py-1.5 px-3 flex items-center justify-center shadow-xs">
+          <button type="button" id="detailReportBtn" data-action="detail-report"
+            class="flex items-center gap-2 px-3 py-0.5 rounded-lg hover:bg-slate-50 transition">
+            <div class="w-6 h-6 rounded border border-[#0B4EA2]/30 bg-blue-50 text-[#0B4EA2] flex items-center justify-center font-bold text-[9px] shrink-0">
+              PDF
+            </div>
+            <span class="text-xs font-semibold text-[#0B4EA2] whitespace-nowrap">Report</span>
+          </button>
+        </div>
+
+        <div class="bg-white rounded-t-xl border border-b-0 border-slate-200/80 grid grid-cols-12 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          <div class="col-span-6 px-2.5 py-1.5 whitespace-nowrap truncate">Entries</div>
+          <div class="col-span-3 px-1.5 py-1.5 text-right border-l border-slate-100 whitespace-nowrap truncate">Pay Loan</div>
+          <div class="col-span-3 px-1.5 py-1.5 text-right border-l border-slate-100 whitespace-nowrap truncate">Loan Amt</div>
+        </div>
+
+        <div id="detailLedgerList" class="space-y-1.5 pb-4"></div>
+      </main>
+
+      <div class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 shadow-lg">
+        <div class="max-w-3xl mx-auto px-2.5 py-2 grid grid-cols-2 gap-2">
+          <button type="button" id="openPayEmiBtn" data-action="open-pay-emi"
+            class="py-2 rounded-lg bg-[#C62828] hover:bg-[#A61B1B] text-white font-bold text-[11px] sm:text-xs tracking-wide shadow-xs active:scale-[0.99] transition whitespace-nowrap truncate">
+            PAY EMI / PAY ₹
+          </button>
+          <button type="button" id="openAddLoanBtn" data-action="open-add-loan"
+            class="py-2 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white font-bold text-[11px] sm:text-xs tracking-wide shadow-xs active:scale-[0.99] transition whitespace-nowrap truncate">
+            ENTRY LOAN AMOUNT ₹
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. ENTRY DETAILS VIEW ==================== -->
+    <section id="entryDetailsView" class="hidden flex-1 flex flex-col bg-[#F3F6FA]">
+      <header class="sticky top-0 z-30 bg-[#0B4EA2] text-white shadow-sm">
+        <div class="max-w-3xl mx-auto px-3 py-2 flex items-center gap-2">
+          <button type="button" id="entryDetailsBackBtn" data-action="entry-details-back" aria-label="Back"
+            class="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/15 transition shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+              <polyline points="15 18 9 12 15 6"/>
+            </svg>
+          </button>
+          <h2 class="text-sm font-bold tracking-tight whitespace-nowrap truncate">Entry Details</h2>
+        </div>
+      </header>
+
+      <main class="w-full max-w-3xl mx-auto px-3 pt-3 pb-10 space-y-2.5">
+        <div class="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div class="p-3 flex items-center justify-between gap-2 border-b border-slate-100">
+            <div class="flex items-center gap-2 min-w-0">
+              <div id="edAvatar" class="w-9 h-9 rounded-full bg-[#0B4EA2] text-white font-bold text-xs flex items-center justify-center shrink-0">LN</div>
+              <div class="min-w-0">
+                <div id="edLenderName" class="text-xs sm:text-sm font-bold text-slate-900 truncate">Lender</div>
+                <div id="edDateTime" class="text-[10px] text-slate-500 mt-0.5 tabular-nums truncate">Date • Time</div>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div id="edAmount" class="text-base sm:text-lg font-extrabold tabular-nums whitespace-nowrap">₹0</div>
+              <div id="edTypeLabel" class="text-[10px] font-semibold text-slate-500 whitespace-nowrap">Payment</div>
+            </div>
+          </div>
+
+          <div class="px-3 py-2 flex items-center justify-between border-b border-slate-100 text-xs">
+            <span class="font-medium text-slate-600 whitespace-nowrap">Running Balance</span>
+            <span id="edRunningBalance" class="font-bold text-slate-900 tabular-nums whitespace-nowrap">₹0</span>
+          </div>
+
+          <div class="px-3 py-2 flex items-center justify-between gap-2 border-b border-slate-100 text-xs">
+            <span class="font-medium text-slate-600 shrink-0 whitespace-nowrap">Linked Loan</span>
+            <span id="edLoanLabel" class="font-semibold text-[#0B4EA2] truncate">—</span>
+          </div>
+
+          <div id="edNoteRow" class="px-3 py-2 border-b border-slate-100 hidden">
+            <div class="text-[9px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Note</div>
+            <div id="edNoteText" class="text-xs text-slate-700 break-words"></div>
+          </div>
+
+          <div class="p-2.5 grid grid-cols-2 gap-2">
+            <button type="button" id="edEditBtn" data-action="edit-entry"
+              class="py-2 rounded-lg border border-[#0B4EA2] text-[#0B4EA2] hover:bg-blue-50 font-bold text-xs transition whitespace-nowrap">
+              EDIT ENTRY
+            </button>
+            <button type="button" id="edDeleteBtn" data-action="delete-entry"
+              class="py-2 rounded-lg border border-red-200 bg-red-50 text-[#C62828] hover:bg-red-100 font-bold text-xs transition whitespace-nowrap">
+              DELETE
+            </button>
+          </div>
+        </div>
+      </main>
+    </section>
+  </div>
+
+  <!-- ==================== FLOATING POPOVER MENU ==================== -->
+  <div id="floatingPopover"
+    class="fixed z-[90] hidden w-52 bg-white rounded-xl shadow-2xl border border-slate-200 py-1 text-xs text-slate-800">
+  </div>
+
+  <!-- ==================== READ-ONLY ACCOUNT DETAILS MODAL ==================== -->
+  <div id="readOnlyAccountModal" class="fixed inset-0 z-[100] hidden bg-slate-950/50 backdrop-blur-[1px] flex items-center justify-center p-3">
+    <div class="w-full max-w-sm bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-200">
+      <div class="px-3.5 py-2 border-b border-slate-100 flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <h3 class="text-sm font-bold text-slate-900 truncate">Account Details</h3>
+          <p class="text-[10px] text-slate-500 truncate">Edit anytime from the top-right ⋮ menu</p>
+        </div>
+        <button type="button" id="closeReadOnlyAccountBtn" data-close-modal="readOnlyAccountModal" aria-label="Close"
+          class="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 text-base font-semibold shrink-0">×</button>
+      </div>
+      <div class="p-3 space-y-1.5">
+        <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70">
+          <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Name</div>
+          <div id="roAccName" class="text-xs font-bold text-slate-900 mt-0.5 truncate">—</div>
+        </div>
+        <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70">
+          <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Address</div>
+          <div id="roAccAddress" class="text-xs font-semibold text-slate-800 mt-0.5 break-words">—</div>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 min-w-0">
+            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Age</div>
+            <div id="roAccAge" class="text-xs font-semibold text-slate-800 mt-0.5 truncate">—</div>
+          </div>
+          <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 min-w-0">
+            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Mobile Number</div>
+            <div id="roAccPhone" class="text-xs font-semibold text-slate-800 mt-0.5 truncate tabular-nums">—</div>
+          </div>
+        </div>
+        <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70">
+          <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Email</div>
+          <div id="roAccEmail" class="text-xs font-semibold text-slate-800 mt-0.5 truncate">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ACCOUNT MODAL ==================== -->
+  <div id="accountModal" class="fixed inset-0 z-[100] hidden bg-slate-950/50 backdrop-blur-[1px] flex items-center justify-center p-3">
+    <div class="w-full max-w-sm bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-200">
+      <div class="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h3 id="accountModalTitle" class="text-sm font-bold text-slate-900 truncate">Account Details</h3>
+          <p id="accountModalSubtitle" class="text-[10px] text-slate-500 truncate">Account profile &amp; cloud sync</p>
+        </div>
+        <button type="button" id="closeAccountModalBtn" data-close-modal="accountModal" aria-label="Close"
+          class="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 text-base font-semibold shrink-0">×</button>
+      </div>
+
+      <div id="accountDetailsPanel" class="p-3 space-y-1.5">
+        <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70">
+          <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Name</div>
+          <div id="accDetailName" class="text-xs font-bold text-slate-900 mt-0.5 truncate">—</div>
+        </div>
+        <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70">
+          <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Address</div>
+          <div id="accDetailAddress" class="text-xs font-semibold text-slate-800 mt-0.5 break-words">—</div>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 min-w-0">
+            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Age</div>
+            <div id="accDetailAge" class="text-xs font-semibold text-slate-800 mt-0.5 truncate">—</div>
+          </div>
+          <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 min-w-0">
+            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Mobile Number</div>
+            <div id="accDetailPhone" class="text-xs font-semibold text-slate-800 mt-0.5 truncate tabular-nums">—</div>
+          </div>
+        </div>
+        <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70">
+          <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Email</div>
+          <div id="accDetailEmail" class="text-xs font-semibold text-slate-800 mt-0.5 truncate">—</div>
+        </div>
+        <div class="pt-1.5 flex items-center justify-end gap-2">
+          <button type="button" data-close-modal="accountModal" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition whitespace-nowrap">Close</button>
+          <button type="button" id="enterAccountEditBtn" data-action="enter-account-edit" class="px-3.5 py-1.5 rounded-lg bg-[#0B4EA2] text-white text-xs font-bold hover:bg-[#083A7A] transition whitespace-nowrap">Edit</button>
+        </div>
+      </div>
+
+      <form id="accountForm" class="hidden p-3 space-y-2" novalidate>
+        <div id="accountFormError" class="hidden px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-medium"></div>
+        <div>
+          <label for="accHolderNameInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Name *</label>
+          <input id="accHolderNameInput" type="text" autocomplete="off" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2]" />
+        </div>
+        <div>
+          <label for="accAddressInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Address</label>
+          <input id="accAddressInput" type="text" autocomplete="off" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2]" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="accAgeInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Age</label>
+            <input id="accAgeInput" type="number" min="1" max="120" inputmode="numeric" autocomplete="off" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2] tabular-nums" />
+          </div>
+          <div>
+            <label for="accPhoneInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Mobile Number</label>
+            <input id="accPhoneInput" type="tel" inputmode="tel" autocomplete="off" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2] tabular-nums" />
+          </div>
+        </div>
+        <div>
+          <label for="accEmailInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Email *</label>
+          <input id="accEmailInput" type="email" autocomplete="off" readonly class="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-500 text-xs focus:outline-none" />
+        </div>
+        <div class="pt-1 flex items-center justify-end gap-2">
+          <button type="button" id="cancelAccountEditBtn" data-action="cancel-account-edit" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition whitespace-nowrap">Cancel</button>
+          <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-[#0B4EA2] text-white text-xs font-bold hover:bg-[#083A7A] transition whitespace-nowrap">Save Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== READ-ONLY LENDER DETAILS MODAL ==================== -->
+  <div id="readOnlyLenderModal" class="fixed inset-0 z-[100] hidden bg-slate-950/50 backdrop-blur-[1px] flex items-center justify-center p-3">
+    <div class="w-full max-w-sm bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-200">
+      <div class="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900 truncate">Loan Account Details</h3>
+        <button type="button" id="closeReadOnlyLenderBtn" data-close-modal="readOnlyLenderModal" aria-label="Close"
+          class="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 text-base font-semibold shrink-0">×</button>
+      </div>
+      <div class="p-3 space-y-2">
+        <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70">
+          <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Lender Name</div>
+          <div id="roLenderName" class="text-xs sm:text-sm font-bold text-slate-900 mt-0.5 truncate">—</div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="px-2.5 py-1.5 rounded-lg bg-red-50/70 border border-red-100 min-w-0">
+            <div class="text-[9px] font-bold uppercase tracking-wider text-red-700 whitespace-nowrap truncate">Total Outstanding</div>
+            <div id="roLenderOutstanding" class="text-xs sm:text-sm font-extrabold text-[#C62828] mt-0.5 tabular-nums whitespace-nowrap truncate">₹0</div>
+          </div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-emerald-50/70 border border-emerald-100 min-w-0">
+            <div class="text-[9px] font-bold uppercase tracking-wider text-emerald-700 whitespace-nowrap truncate">Monthly EMI</div>
+            <div id="roLenderMonthlyEmi" class="text-xs sm:text-sm font-extrabold text-[#15803D] mt-0.5 tabular-nums whitespace-nowrap truncate">₹0</div>
+          </div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-blue-50/70 border border-blue-100 min-w-0">
+            <div class="text-[9px] font-bold uppercase tracking-wider text-[#0B4EA2] whitespace-nowrap truncate">Active Loans</div>
+            <div id="roLenderActiveCount" class="text-xs sm:text-sm font-extrabold text-[#0B4EA2] mt-0.5 tabular-nums whitespace-nowrap truncate">0</div>
+          </div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 min-w-0">
+            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap truncate">Closed Loans</div>
+            <div id="roLenderClosedCount" class="text-xs sm:text-sm font-extrabold text-slate-700 mt-0.5 tabular-nums whitespace-nowrap truncate">0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== LENDER ACCOUNT MODAL ==================== -->
+  <div id="lenderAccountModal" class="fixed inset-0 z-[100] hidden bg-slate-950/50 backdrop-blur-[1px] flex items-center justify-center p-3">
+    <div class="w-full max-w-sm bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-200">
+      <div class="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h3 id="lenderAccountModalTitle" class="text-sm font-bold text-slate-900 truncate">Account Details</h3>
+          <p id="lenderAccountModalSubtitle" class="text-[10px] text-slate-500 truncate">Lender summary</p>
+        </div>
+        <button type="button" id="closeLenderAccountModalBtn" data-close-modal="lenderAccountModal" aria-label="Close"
+          class="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 text-base font-semibold shrink-0">×</button>
+      </div>
+
+      <div id="lenderAccountDetailsPanel" class="p-3 space-y-2">
+        <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70">
+          <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Lender Name</div>
+          <div id="laDetailName" class="text-xs sm:text-sm font-bold text-slate-900 mt-0.5 truncate">—</div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="px-2.5 py-1.5 rounded-lg bg-red-50/70 border border-red-100 min-w-0">
+            <div class="text-[9px] font-bold uppercase tracking-wider text-red-700 whitespace-nowrap truncate">Outstanding</div>
+            <div id="laModalOutstanding" class="text-xs sm:text-sm font-extrabold text-[#C62828] mt-0.5 tabular-nums whitespace-nowrap truncate">₹0</div>
+          </div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-emerald-50/70 border border-emerald-100 min-w-0">
+            <div class="text-[9px] font-bold uppercase tracking-wider text-emerald-700 whitespace-nowrap truncate">Monthly EMI</div>
+            <div id="laModalMonthlyEmi" class="text-xs sm:text-sm font-extrabold text-[#15803D] mt-0.5 tabular-nums whitespace-nowrap truncate">₹0</div>
+          </div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-blue-50/70 border border-blue-100 min-w-0">
+            <div class="text-[9px] font-bold uppercase tracking-wider text-[#0B4EA2] whitespace-nowrap truncate">Active Loans</div>
+            <div id="laModalActiveCount" class="text-xs sm:text-sm font-extrabold text-[#0B4EA2] mt-0.5 tabular-nums whitespace-nowrap truncate">0</div>
+          </div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 min-w-0">
+            <div class="text-[9px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap truncate">Closed Loans</div>
+            <div id="laModalClosedCount" class="text-xs sm:text-sm font-extrabold text-slate-700 mt-0.5 tabular-nums whitespace-nowrap truncate">0</div>
+          </div>
+        </div>
+        <div class="pt-1.5 flex items-center justify-end gap-2">
+          <button type="button" data-close-modal="lenderAccountModal" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition whitespace-nowrap">Close</button>
+          <button type="button" id="enterLenderEditBtn" data-action="enter-lender-edit" class="px-3.5 py-1.5 rounded-lg bg-[#0B4EA2] text-white text-xs font-bold hover:bg-[#083A7A] transition whitespace-nowrap">Edit</button>
+        </div>
+      </div>
+
+      <form id="lenderAccountModalForm" class="hidden p-3 space-y-2" novalidate>
+        <div id="lenderAccountModalError" class="hidden px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-medium"></div>
+        <div>
+          <label for="lenderAccountNameInput" class="block text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-0.5">
+            Loan Account / Lender name *
+          </label>
+          <input id="lenderAccountNameInput" type="text" autocomplete="off"
+            class="w-full px-3 py-1.5 rounded-lg border border-[#0B4EA2] text-xs sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0B4EA2]/15" />
+        </div>
+        <div class="pt-1 flex items-center justify-end gap-2">
+          <button type="button" id="cancelLenderEditBtn" data-action="cancel-lender-edit" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition whitespace-nowrap">Cancel</button>
+          <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-[#0B4EA2] text-white text-xs font-bold hover:bg-[#083A7A] transition whitespace-nowrap">Save Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== ADD LOAN AMOUNT MODAL ==================== -->
+  <div id="addLoanModal" class="fixed inset-0 z-[100] hidden bg-slate-950/50 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-3">
+    <div class="w-full max-w-md bg-white rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="px-4 py-2 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <h3 class="text-sm font-bold text-[#15803D] whitespace-nowrap">Add Loan Amount</h3>
+        <button type="button" id="closeAddLoanModalBtn" data-close-modal="addLoanModal" aria-label="Close"
+          class="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 text-base font-semibold">×</button>
+      </div>
+
+      <form id="addLoanForm" class="p-3 overflow-y-auto space-y-2 scrollbar-thin" novalidate>
+        <div id="addLoanError" class="hidden px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-medium"></div>
+
+        <div>
+          <label for="loanAmountInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Loan Amount (₹) *</label>
+          <input id="loanAmountInput" type="number" min="1" step="1" inputmode="numeric"
+            class="w-full px-3 py-1.5 rounded-lg border border-[#15803D] text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600/15 tabular-nums" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="loanTenureInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Tenure (Months) *</label>
+            <input id="loanTenureInput" type="number" min="1" max="120" step="1" inputmode="numeric"
+              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2] tabular-nums" />
+          </div>
+          <div>
+            <label for="loanMonthlyEmiInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Monthly EMI (₹) *</label>
+            <input id="loanMonthlyEmiInput" type="number" min="1" step="1" inputmode="numeric"
+              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-[#0B4EA2] focus:outline-none focus:border-[#0B4EA2] tabular-nums" />
+          </div>
+        </div>
+
+        <div>
+          <label for="firstDueDateInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">First EMI Due Date *</label>
+          <input id="firstDueDateInput" type="date"
+            class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2]" />
+        </div>
+
+        <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-2 space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600 whitespace-nowrap">Monthly Due Dates Schedule</span>
+            <span id="scheduleCountBadge" class="text-[10px] font-semibold text-[#0B4EA2] whitespace-nowrap">0 months</span>
+          </div>
+          <div id="monthlyDueDatesList" class="max-h-32 overflow-y-auto space-y-1 pr-0.5 scrollbar-thin"></div>
+        </div>
+
+        <div>
+          <label for="loanLabelInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Note / Label</label>
+          <input id="loanLabelInput" type="text" autocomplete="off"
+            class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2]" />
+        </div>
+
+        <div class="pt-1 flex items-center justify-end gap-2">
+          <button type="button" id="cancelAddLoanBtn" data-close-modal="addLoanModal" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition whitespace-nowrap">Cancel</button>
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-[#15803D] text-white text-xs font-bold hover:bg-[#166534] transition whitespace-nowrap">Save Loan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== PAY EMI / PAY ₹ MODAL ==================== -->
+  <div id="payEmiModal" class="fixed inset-0 z-[100] hidden bg-slate-950/50 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-3">
+    <div class="w-full max-w-md bg-white rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="px-4 py-2 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <h3 class="text-sm font-bold text-[#C62828] whitespace-nowrap">Pay EMI / Pay ₹</h3>
+        <button type="button" id="closePayEmiModalBtn" data-close-modal="payEmiModal" aria-label="Close"
+          class="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 text-base font-semibold">×</button>
+      </div>
+
+      <div class="p-3 overflow-y-auto space-y-2 scrollbar-thin">
+        <div id="payEmiError" class="hidden px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-medium"></div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="payEntryDateInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Entry Date *</label>
+            <input id="payEntryDateInput" type="date"
+              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2]" />
+          </div>
+          <div>
+            <label for="payEntryTimeInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Entry Time *</label>
+            <input id="payEntryTimeInput" type="time"
+              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2]" />
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">Quick Pay Active EMI</div>
+          <div id="quickPayEmiList" class="space-y-1.5"></div>
+        </div>
+
+        <form id="customPayForm" class="pt-2 border-t border-slate-100 space-y-2" novalidate>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">Custom Pay</div>
+          <div>
+            <label for="customPayAmountInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Amount (₹) *</label>
+            <input id="customPayAmountInput" type="number" min="1" step="1" inputmode="numeric"
+              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-900 focus:outline-none focus:border-[#C62828] tabular-nums" />
+          </div>
+          <div>
+            <label for="customPayLoanSelect" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Apply To Loan</label>
+            <select id="customPayLoanSelect"
+              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#0B4EA2]"></select>
+          </div>
+          <div>
+            <label for="customPayNoteInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Note</label>
+            <input id="customPayNoteInput" type="text" autocomplete="off"
+              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2]" />
+          </div>
+          <button type="submit"
+            class="w-full py-2 rounded-lg bg-[#C62828] hover:bg-[#A61B1B] text-white font-bold text-xs tracking-wide transition whitespace-nowrap">
+            RECORD CUSTOM PAYMENT
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== EDIT ENTRY MODAL ==================== -->
+  <div id="editEntryModal" class="fixed inset-0 z-[105] hidden bg-slate-950/50 backdrop-blur-[1px] flex items-center justify-center p-3">
+    <div class="w-full max-w-sm bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-200">
+      <div class="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="editEntryTitle" class="text-sm font-bold text-slate-900 truncate">Edit Entry</h3>
+        <button type="button" id="closeEditEntryModalBtn" data-close-modal="editEntryModal" aria-label="Close"
+          class="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 text-base font-semibold shrink-0">×</button>
+      </div>
+      <form id="editEntryForm" class="p-3 space-y-2" novalidate>
+        <div id="editEntryError" class="hidden px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-medium"></div>
+        <div>
+          <label for="editEntryAmountInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Amount (₹) *</label>
+          <input id="editEntryAmountInput" type="number" min="1" step="1" inputmode="numeric"
+            class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold focus:outline-none focus:border-[#0B4EA2] tabular-nums" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="editEntryDateInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Date *</label>
+            <input id="editEntryDateInput" type="date"
+              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2]" />
+          </div>
+          <div>
+            <label for="editEntryTimeInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Time *</label>
+            <input id="editEntryTimeInput" type="time"
+              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2]" />
+          </div>
+        </div>
+        <div>
+          <label for="editEntryNoteInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Note</label>
+          <input id="editEntryNoteInput" type="text" autocomplete="off"
+            class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2]" />
+        </div>
+        <div class="pt-1 flex items-center justify-end gap-2">
+          <button type="button" id="cancelEditEntryBtn" data-close-modal="editEntryModal" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition whitespace-nowrap">Cancel</button>
+          <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-[#0B4EA2] text-white text-xs font-bold hover:bg-[#083A7A] transition whitespace-nowrap">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== CONFIRMATION MODAL ==================== -->
+  <div id="confirmModal" class="fixed inset-0 z-[110] hidden bg-slate-950/55 backdrop-blur-[1px] flex items-center justify-center p-3">
+    <div class="w-full max-w-xs bg-white rounded-xl shadow-2xl p-4 border border-slate-200 space-y-3">
+      <h3 id="confirmTitle" class="text-sm font-bold text-slate-900">Confirm Action</h3>
+      <p id="confirmMessage" class="text-xs text-slate-600 leading-relaxed"></p>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button type="button" id="confirmCancelBtn" data-close-modal="confirmModal" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition whitespace-nowrap">Cancel</button>
+        <button type="button" id="confirmOkBtn" class="px-3.5 py-1.5 rounded-lg bg-[#C62828] text-white text-xs font-bold hover:bg-[#A61B1B] transition whitespace-nowrap">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="printArea" class="hidden"></div>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      "use strict";
+
+      if (window.location.pathname === "/index.html") {
+        window.location.replace("./");
+      }
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+          .then(function (reg) { reg.update().catch(function () {}); })
+          .catch(function () {});
+      }
+
+      var FIREBASE_CONFIG = {
+        apiKey: "AIzaSyCreIxP6uB5Vl7Fjll8TDZATV-RI955pUQ",
+        authDomain: "loan-tracker-emi.firebaseapp.com",
+        projectId: "loan-tracker-emi",
+        storageBucket: "loan-tracker-emi.firebasestorage.app",
+        messagingSenderId: "550294133431",
+        appId: "1:550294133431:web:00b22c9529e35d5f298b32",
+        measurementId: "G-SS74G5K976"
+      };
+
+      var cloudEnabled = !!(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId && window.firebase);
+      var authCloud = null;
+      var dbCloud = null;
+
+      if (cloudEnabled) {
+        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        authCloud = firebase.auth();
+        dbCloud = firebase.firestore();
+        dbCloud.enablePersistence({ synchronizeTabs: true }).catch(function () {});
+      }
+
+      var DATA_PREFIX = "personal_loan_tracker_v7_";
+      var POPULAR_LENDERS = [
+        "Pocketly", "DMI Finance", "FatakPay", "KreditBee", "Navi",
+        "Money View", "Branch", "CASHe", "Fibe", "mPokket",
+        "Bajaj Finserv", "HDFC Bank", "ICICI Bank", "SBI", "Axis Bank"
+      ];
+
+      var authMode = "signin";
+      var currentUser = null;
+      var state = createEmptyState();
+      var activeFilter = "all";
+      var searchQuery = "";
+      var pickerQuery = "";
+      var activeLenderId = null;
+      var activeEntryId = null;
+      var editingLenderId = null;
+      var editingEntryId = null;
+      var closedLoansExpanded = false;
+      var expandedSchedules = {};
+      var pendingConfirmCallback = null;
+      var toastTimer = null;
+
+      function createEmptyState() {
+        return {
+          account: { holderName: "", address: "", age: "", phone: "", email: "" },
+          lenders: []
+        };
+      }
+
+      function byId(id) { return document.getElementById(id); }
+
+      function escapeHtml(val) {
+        return String(val == null ? "" : val)
+          .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      }
+
+      function formatINR(num) {
+        var n = Math.round(Number(num) || 0);
+        return (n < 0 ? "-" : "") + "₹" + Math.abs(n).toLocaleString("en-IN");
+      }
+
+      function getInitials(name) {
+        var parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+        if (!parts.length) return "LN";
+        if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+        return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+      }
+
+      function todayISO() {
+        var d = new Date();
+        return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      }
+
+      function nowTimeHHMM() {
+        var d = new Date();
+        return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+      }
+
+      function addMonthsToISO(isoDate, monthsToAdd) {
+        var parts = String(isoDate || todayISO()).split("-");
+        var y = parseInt(parts[0], 10) || new Date().getFullYear();
+        var m = (parseInt(parts[1], 10) || 1) - 1;
+        var day = parseInt(parts[2], 10) || 1;
+        var target = new Date(y, m + monthsToAdd, 1);
+        var lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+        target.setDate(Math.min(day, lastDay));
+        return target.getFullYear() + "-" + String(target.getMonth() + 1).padStart(2, "0") + "-" + String(target.getDate()).padStart(2, "0");
+      }
+
+      function formatShortDate(isoDate) {
+        if (!isoDate) return "";
+        var parts = String(isoDate).split("-");
+        if (parts.length !== 3) return isoDate;
+        var d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        if (isNaN(d.getTime())) return isoDate;
+        var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        return String(d.getDate()).padStart(2, "0") + " " + months[d.getMonth()] + " " + String(d.getFullYear()).slice(-2);
+      }
+
+      function formatGroupDate(isoDate) {
+        var s = formatShortDate(isoDate);
+        return isoDate === todayISO() ? s + " • Today" : s;
+      }
+
+      function formatTime12h(hhmm) {
+        if (!hhmm) return "";
+        var parts = String(hhmm).split(":");
+        var h = parseInt(parts[0], 10), m = parseInt(parts[1], 10);
+        if (isNaN(h) || isNaN(m)) return hhmm;
+        return String(h % 12 || 12).padStart(2, "0") + ":" + String(m).padStart(2, "0") + " " + (h >= 12 ? "PM" : "AM");
+      }
+
+      function daysDiffFromToday(isoDate) {
+        if (!isoDate) return 9999;
+        var parts = String(isoDate).split("-");
+        var target = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        var now = new Date();
+        var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        return Math.round((target - today) / (1000 * 60 * 60 * 24));
+      }
+
+      function showToast(msg) {
+        var el = byId("toastBanner");
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.remove("hidden");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.classList.add("hidden"); }, 2800);
+      }
+
+      function openConfirm(title, message, onOk) {
+        pendingConfirmCallback = onOk;
+        byId("confirmTitle").textContent = title;
+        byId("confirmMessage").textContent = message;
+        byId("confirmModal").classList.remove("hidden");
+      }
+
+      function closeConfirm() {
+        pendingConfirmCallback = null;
+        byId("confirmModal").classList.add("hidden");
+      }
+
+      function resetAuthForm(errorMsg) {
+        var form = byId("authForm");
+        if (form && typeof form.reset === "function") form.reset();
+        var pwd = byId("authPasswordInput");
+        if (pwd) { pwd.type = "password"; }
+        byId("eyeIconOpen").classList.remove("hidden");
+        byId("eyeIconClosed").classList.add("hidden");
+        var errBox = byId("authErrorBox");
+        if (errorMsg) { errBox.textContent = errorMsg; errBox.classList.remove("hidden"); }
+        else { errBox.textContent = ""; errBox.classList.add("hidden"); }
+      }
+
+      function setAuthMode(mode) {
+        authMode = mode === "signup" ? "signup" : "signin";
+        var isSignup = authMode === "signup";
+        byId("authTabSignIn").className = "py-1.5 text-xs font-semibold rounded-md transition whitespace-nowrap " + (!isSignup ? "bg-white text-[#0B4EA2] shadow-xs" : "text-slate-600");
+        byId("authTabSignUp").className = "py-1.5 text-xs font-semibold rounded-md transition whitespace-nowrap " + (isSignup ? "bg-white text-[#0B4EA2] shadow-xs" : "text-slate-600");
+        byId("authNameWrap").classList.toggle("hidden", !isSignup);
+        byId("authSubmitBtn").textContent = isSignup ? "CREATE ACCOUNT" : "SIGN IN";
+        byId("authErrorBox").classList.add("hidden");
+      }
+
+      function showView(viewName) {
+        ["homeView", "pickerView", "accountFormView", "detailView", "entryDetailsView"].forEach(function (id) {
+          var el = byId(id);
+          if (el) el.classList.toggle("hidden", id !== viewName);
+        });
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
+
+      function closeAllModals() {
+        ["readOnlyAccountModal", "accountModal", "readOnlyLenderModal", "lenderAccountModal", "addLoanModal", "payEmiModal", "editEntryModal", "confirmModal"].forEach(function (id) {
+          var el = byId(id);
+          if (el) el.classList.add("hidden");
+        });
+      }
+
+      function closePopover() {
+        var pop = byId("floatingPopover");
+        if (pop) { pop.classList.add("hidden"); pop.innerHTML = ""; }
+      }
+
+      function showAuthScreen(errorMsg, toastMsg) {
+        currentUser = null;
+        state = createEmptyState();
+        activeLenderId = null; activeEntryId = null; editingLenderId = null; editingEntryId = null;
+        closedLoansExpanded = false; expandedSchedules = {}; activeFilter = "all"; searchQuery = ""; pickerQuery = "";
+        byId("searchInput").value = ""; byId("pickerSearchInput").value = "";
+        byId("lenderList").innerHTML = ""; byId("detailActiveLoansList").innerHTML = "";
+        byId("detailClosedLoansList").innerHTML = ""; byId("detailLedgerList").innerHTML = "";
+        closePopover(); closeAllModals(); showView("none"); setAuthMode("signin"); resetAuthForm(errorMsg || "");
+        byId("appShell").classList.add("hidden"); byId("authView").classList.remove("hidden");
+        if (toastMsg) showToast(toastMsg);
+      }
+
+      function normalizeState(raw, user) {
+        var base = createEmptyState();
+        if (raw && typeof raw === "object") {
+          if (raw.account && typeof raw.account === "object") {
+            base.account.holderName = String(raw.account.holderName || (user && user.name) || "");
+            base.account.address = String(raw.account.address || "");
+            base.account.age = String(raw.account.age || "");
+            base.account.phone = String(raw.account.phone || "");
+            base.account.email = String(raw.account.email || (user && user.email) || "");
+          }
+          if (Array.isArray(raw.lenders)) {
+            base.lenders = raw.lenders.map(function (l) {
+              var loans = Array.isArray(l.loans) ? l.loans.map(function (ln) {
+                var tenure = Math.max(1, parseInt(ln.tenureMonths, 10) || 1);
+                var firstDue = ln.firstDueDate || (Array.isArray(ln.dueDates) && ln.dueDates[0]) || addMonthsToISO(todayISO(), 1);
+                var dueDates = Array.isArray(ln.dueDates) && ln.dueDates.length ? ln.dueDates.slice() : [];
+                for (var i = 0; i < tenure; i++) { if (!dueDates[i]) dueDates[i] = addMonthsToISO(firstDue, i); }
+                return {
+                  id: ln.id || ("loan_" + Math.random().toString(36).slice(2, 9)),
+                  label: String(ln.label || "Loan"),
+                  principal: Math.max(0, Number(ln.principal) || 0),
+                  tenureMonths: tenure,
+                  monthlyEmi: Math.max(0, Number(ln.monthlyEmi) || 0),
+                  firstDueDate: firstDue,
+                  dueDates: dueDates,
+                  paidAmount: Math.max(0, Number(ln.paidAmount) || 0),
+                  createdAt: ln.createdAt || Date.now()
+                };
+              }) : [];
+              var entries = Array.isArray(l.entries) ? l.entries.map(function (e) {
+                return {
+                  id: e.id || ("ent_" + Math.random().toString(36).slice(2, 9)),
+                  type: e.type === "loan" ? "loan" : "payment",
+                  amount: Math.max(0, Number(e.amount) || 0),
+                  date: e.date || todayISO(),
+                  time: e.time || nowTimeHHMM(),
+                  note: String(e.note || ""),
+                  loanId: e.loanId || null,
+                  createdAt: Number(e.createdAt || Date.now())
+                };
+              }) : [];
+              return { id: l.id || ("lnd_" + Math.random().toString(36).slice(2, 9)), name: String(l.name || "Lender"), loans: loans, entries: entries, createdAt: Number(l.createdAt || Date.now()) };
+            });
+          }
+        }
+        if (user) {
+          if (!base.account.holderName) base.account.holderName = user.name || "";
+          if (!base.account.email) base.account.email = user.email || "";
+        }
+        return base;
+      }
+
+      function saveLocalState() {
+        if (!currentUser || !currentUser.id) return;
+        try { localStorage.setItem(DATA_PREFIX + currentUser.id, JSON.stringify(state)); } catch (e) {}
+      }
+
+      function loadLocalState(user) {
+        try { return normalizeState(JSON.parse(localStorage.getItem(DATA_PREFIX + user.id) || "null"), user); }
+        catch (e) { return normalizeState(null, user); }
+      }
+
+      function commitBatches(ops, cb) {
+        if (!dbCloud || !ops.length) return cb && cb();
+        var idx = 0;
+        function next() {
+          if (idx >= ops.length) return cb && cb();
+          var batch = dbCloud.batch();
+          var slice = ops.slice(idx, idx + 400);
+          idx += 400;
+          slice.forEach(function (op) {
+            if (op.type === "delete") batch.delete(op.ref);
+            else batch.set(op.ref, op.data, { merge: true });
+          });
+          batch.commit().then(next).catch(function () {
+            showToast("Offline: saved locally, will sync later.");
+            if (cb) cb();
+          });
+        }
+        next();
+      }
+
+      function syncStateToCloud(cb) {
+        saveLocalState();
+        if (!cloudEnabled || !dbCloud || !currentUser || !currentUser.id) return cb && cb();
+        var uid = currentUser.id;
+        var userRef = dbCloud.collection("users").doc(uid);
+        var ops = [{ ref: userRef, data: { account: state.account || {}, updatedAt: Date.now() } }];
+
+        (state.lenders || []).forEach(function (l) {
+          var lRef = userRef.collection("lenders").doc(l.id);
+          ops.push({ ref: lRef, data: { id: l.id, name: l.name || "Lender", createdAt: l.createdAt || Date.now(), updatedAt: Date.now() } });
+          (l.loans || []).forEach(function (ln) {
+            var lnRef = lRef.collection("loans").doc(ln.id);
+            ops.push({ ref: lnRef, data: Object.assign({}, ln, { id: ln.id, updatedAt: Date.now() }) });
+          });
+          (l.entries || []).forEach(function (ent) {
+            var targetLoanId = ent.loanId || "general";
+            var eRef = lRef.collection("loans").doc(targetLoanId).collection("entries").doc(ent.id);
+            ops.push({ ref: eRef, data: Object.assign({}, ent, { id: ent.id, loanId: targetLoanId, updatedAt: Date.now() }) });
+          });
+        });
+
+        commitBatches(ops, cb);
+      }
+
+      function saveUserState(cb) {
+        syncStateToCloud(cb);
+      }
+
+      function deleteLenderFromCloud(lenderId) {
+        if (!cloudEnabled || !dbCloud || !currentUser || !currentUser.id) return;
+        var lRef = dbCloud.collection("users").doc(currentUser.id).collection("lenders").doc(lenderId);
+        lRef.collection("loans").get().then(function (lnSnap) {
+          var ops = [];
+          var tasks = lnSnap.docs.map(function (lnDoc) {
+            return lnDoc.ref.collection("entries").get().then(function (eSnap) {
+              eSnap.docs.forEach(function (eDoc) { ops.push({ type: "delete", ref: eDoc.ref }); });
+              ops.push({ type: "delete", ref: lnDoc.ref });
+            });
+          });
+          return Promise.all(tasks).then(function () {
+            ops.push({ type: "delete", ref: lRef });
+            commitBatches(ops);
+          });
+        }).catch(function () {});
+      }
+
+      function deleteEntryFromCloud(lenderId, entryObj) {
+        if (!cloudEnabled || !dbCloud || !currentUser || !currentUser.id || !entryObj) return;
+        var lRef = dbCloud.collection("users").doc(currentUser.id).collection("lenders").doc(lenderId);
+        var targetLoanId = entryObj.loanId || "general";
+        var ops = [{ type: "delete", ref: lRef.collection("loans").doc(targetLoanId).collection("entries").doc(entryObj.id) }];
+        if (entryObj.type === "loan" && entryObj.loanId) {
+          ops.push({ type: "delete", ref: lRef.collection("loans").doc(entryObj.loanId) });
+        }
+        commitBatches(ops);
+      }
+
+      function pullStateFromCloud(user, cb) {
+        if (!cloudEnabled || !dbCloud || !user || !user.id) return cb && cb(null);
+        var userRef = dbCloud.collection("users").doc(user.id);
+        userRef.get().then(function (userDoc) {
+          var userData = userDoc.exists ? userDoc.data() : {};
+          return userRef.collection("lenders").get().then(function (lSnap) {
+            if (!lSnap.empty) {
+              var lenders = [];
+              var tasks = lSnap.docs.map(function (lDoc) {
+                var lData = Object.assign({ id: lDoc.id, loans: [], entries: [] }, lDoc.data());
+                return lDoc.ref.collection("loans").get().then(function (lnSnap) {
+                  var lnTasks = lnSnap.docs.map(function (lnDoc) {
+                    if (lnDoc.id !== "general") {
+                      lData.loans.push(Object.assign({ id: lnDoc.id }, lnDoc.data()));
+                    }
+                    return lnDoc.ref.collection("entries").get().then(function (eSnap) {
+                      eSnap.docs.forEach(function (eDoc) {
+                        var eData = Object.assign({ id: eDoc.id }, eDoc.data());
+                        if (eData.loanId === "general") eData.loanId = null;
+                        lData.entries.push(eData);
+                      });
+                    });
+                  });
+                  return Promise.all(lnTasks).then(function () { lenders.push(lData); });
+                });
+              });
+              return Promise.all(tasks).then(function () {
+                cb && cb(normalizeState({ account: userData.account || {}, lenders: lenders }, user));
+              });
+            }
+            cb && cb(null);
+          });
+        }).catch(function () { cb && cb(null); });
+      }
+
+      function getLoanRemaining(loan) { return Math.max(0, Math.round((Number(loan.principal) || 0) - (Number(loan.paidAmount) || 0))); }
+      function isLoanClosed(loan) { return getLoanRemaining(loan) <= 0; }
+      function getLoanEmisPaid(loan) {
+        var emi = Number(loan.monthlyEmi) || 0, tenure = Number(loan.tenureMonths) || 1;
+        if (isLoanClosed(loan)) return tenure;
+        if (emi <= 0) return 0;
+        return Math.min(tenure, Math.floor((Number(loan.paidAmount) || 0) / emi));
+      }
+      function getNextDueDate(loan) {
+        if (isLoanClosed(loan)) return null;
+        var paidEmis = getLoanEmisPaid(loan), dates = Array.isArray(loan.dueDates) ? loan.dueDates : [];
+        return dates[paidEmis] || dates[dates.length - 1] || loan.firstDueDate || null;
+      }
+
+      function getLenderSummary(lender) {
+        var loans = Array.isArray(lender.loans) ? lender.loans : [];
+        var entries = Array.isArray(lender.entries) ? lender.entries : [];
+        var outstanding = 0, monthlyEmi = 0, activeCount = 0, closedCount = 0, totalLoan = 0, totalPaid = 0, hasDueSoonOrOverdue = false;
+        loans.forEach(function (ln) {
+          var rem = getLoanRemaining(ln);
+          totalLoan += Number(ln.principal) || 0;
+          totalPaid += Math.min(Number(ln.principal) || 0, Number(ln.paidAmount) || 0);
+          if (rem > 0) { activeCount++; outstanding += rem; monthlyEmi += Number(ln.monthlyEmi) || 0; if (daysDiffFromToday(getNextDueDate(ln)) <= 5) hasDueSoonOrOverdue = true; }
+          else { closedCount++; }
+        });
+        if (!loans.length && entries.length) {
+          var net = 0;
+          entries.forEach(function (e) { if (e.type === "loan") { net += Number(e.amount) || 0; totalLoan += Number(e.amount) || 0; } else { net -= Number(e.amount) || 0; totalPaid += Number(e.amount) || 0; } });
+          outstanding = Math.max(0, net);
+          if (outstanding > 0) activeCount = 1;
+        }
+        return { outstanding: outstanding, monthlyEmi: monthlyEmi, activeCount: activeCount, closedCount: closedCount, totalLoan: totalLoan, totalPaid: totalPaid, hasDueSoonOrOverdue: hasDueSoonOrOverdue };
+      }
+
+      function recalculateLenderLoansFromEntries(lender) {
+        var entries = (lender.entries || []).slice().sort(function (a, b) {
+          var da = (a.date || "") + "T" + (a.time || "00:00"), db = (b.date || "") + "T" + (b.time || "00:00");
+          if (da !== db) return da < db ? -1 : 1;
+          return (a.createdAt || 0) - (b.createdAt || 0);
+        });
+        var loans = lender.loans || [];
+        loans.forEach(function (ln) { ln.paidAmount = 0; });
+        entries.forEach(function (ent) {
+          if (ent.type !== "payment") return;
+          var amt = Number(ent.amount) || 0;
+          if (amt <= 0) return;
+          if (ent.loanId) {
+            var target = loans.find(function (ln) { return ln.id === ent.loanId; });
+            if (target) { target.paidAmount = (target.paidAmount || 0) + amt; return; }
+          }
+          var remainingToApply = amt;
+          for (var i = 0; i < loans.length && remainingToApply > 0; i++) {
+            var rem = getLoanRemaining(loans[i]);
+            if (rem > 0) { var take = Math.min(rem, remainingToApply); loans[i].paidAmount = (loans[i].paidAmount || 0) + take; remainingToApply -= take; }
+          }
+        });
+      }
+
+      function openPopover(anchorEl, items) {
+        var pop = byId("floatingPopover");
+        if (!pop || !anchorEl) return;
+        if (!pop.classList.contains("hidden")) { closePopover(); return; }
+        pop.innerHTML = items.map(function (item, idx) {
+          return '<button type="button" data-pop-idx="' + idx + '" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 transition whitespace-nowrap truncate ' + (item.danger ? "text-[#C62828] font-semibold" : "text-slate-800 font-medium") + '">' + escapeHtml(item.label) + '</button>';
+        }).join("");
+        pop.querySelectorAll("[data-pop-idx]").forEach(function (btn) {
+          btn.addEventListener("click", function (ev) {
+            ev.stopPropagation();
+            var idx = parseInt(btn.getAttribute("data-pop-idx"), 10);
+            closePopover();
+            if (items[idx] && typeof items[idx].action === "function") items[idx].action();
+          });
+        });
+        pop.classList.remove("hidden");
+        var rect = anchorEl.getBoundingClientRect();
+        pop.style.left = Math.max(12, Math.min(window.innerWidth - 220, rect.right - 208)) + "px";
+        pop.style.top = Math.min(window.innerHeight - 280, rect.bottom + 6) + "px";
+      }
+
+      function renderHome() {
+        var acc = state.account || {};
+        var displayName = acc.holderName || (currentUser && currentUser.name) || "Account";
+        byId("homeAvatar").textContent = getInitials(displayName);
+        byId("homeHolderName").textContent = displayName;
+        byId("homeSubtitle").textContent = cloudEnabled ? "Cloud Sync Active" : "Personal Loan Ledger";
+
+        var totalOutstanding = 0, totalMonthlyEmi = 0, totalActive = 0, totalClosed = 0, totalLoan = 0, totalPaid = 0;
+        state.lenders.forEach(function (l) {
+          var s = getLenderSummary(l);
+          totalOutstanding += s.outstanding; totalMonthlyEmi += s.monthlyEmi; totalActive += s.activeCount;
+          totalClosed += s.closedCount; totalLoan += s.totalLoan; totalPaid += s.totalPaid;
+        });
+
+        byId("kpiOutstanding").textContent = formatINR(totalOutstanding);
+        byId("kpiMonthlyEmi").textContent = formatINR(totalMonthlyEmi);
+        byId("kpiActiveLoans").textContent = String(totalActive);
+        byId("kpiClosedLoans").textContent = String(totalClosed);
+        byId("kpiTotalLoan").textContent = formatINR(totalLoan);
+        byId("kpiTotalPaid").textContent = formatINR(totalPaid);
+
+        var q = searchQuery.trim().toLowerCase();
+        var filtered = state.lenders.filter(function (l) {
+          if (q && l.name.toLowerCase().indexOf(q) === -1) return false;
+          var s = getLenderSummary(l);
+          if (activeFilter === "due") return s.hasDueSoonOrOverdue;
+          if (activeFilter === "active") return s.activeCount > 0;
+          if (activeFilter === "closed") return s.activeCount === 0 && (l.loans.length > 0 || s.outstanding === 0);
+          return true;
+        });
+
+        byId("lenderCountLabel").textContent = filtered.length + (filtered.length === 1 ? " account" : " accounts");
+        var listEl = byId("lenderList");
+        if (!filtered.length) {
+          listEl.innerHTML = '<div class="bg-white rounded-xl border border-slate-200/80 p-6 text-center"><div class="text-xs font-semibold text-slate-700">No loan accounts found</div><p class="text-[11px] text-slate-500 mt-1">Tap ADD LOAN ACCOUNT to create a lender ledger.</p></div>';
+          return;
+        }
+        listEl.innerHTML = filtered.map(function (l) {
+          var s = getLenderSummary(l);
+          var badge = s.activeCount > 0 ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-blue-50 text-[#0B4EA2] nowrap-badge">' + s.activeCount + ' active</span>'
+            : (l.loans.length > 0 ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 nowrap-badge">Closed</span>' : '');
+          return '<button type="button" data-lender-id="' + escapeHtml(l.id) + '" class="w-full text-left bg-white hover:bg-slate-50/90 rounded-xl px-3 py-2 border border-slate-200/80 shadow-xs flex items-center justify-between gap-2 transition">' +
+            '<div class="flex items-center gap-2 min-w-0"><div class="w-8 h-8 rounded-full bg-[#0B4EA2]/10 text-[#0B4EA2] font-bold text-xs flex items-center justify-center shrink-0">' + escapeHtml(getInitials(l.name)) + '</div>' +
+            '<div class="min-w-0"><div class="flex items-center gap-1.5 min-w-0"><span class="text-xs sm:text-sm font-bold text-slate-900 truncate">' + escapeHtml(l.name) + '</span>' + badge + '</div>' +
+            '<div class="text-[10px] text-slate-500 mt-0.5 tabular-nums truncate">EMI: ' + formatINR(s.monthlyEmi) + '/mo • ' + l.loans.length + ' loan' + (l.loans.length === 1 ? '' : 's') + '</div></div></div>' +
+            '<div class="text-right shrink-0"><div class="text-xs sm:text-sm font-extrabold tabular-nums whitespace-nowrap ' + (s.outstanding > 0 ? 'text-[#C62828]' : 'text-emerald-700') + '">' + formatINR(s.outstanding) + '</div>' +
+            '<div class="text-[9px] font-medium text-slate-400 whitespace-nowrap">Outstanding</div></div></button>';
+        }).join("");
+      }
+
+      function renderPickerList() {
+        var q = pickerQuery.trim().toLowerCase();
+        var existing = state.lenders.map(function (l) { return l.name.toLowerCase(); });
+        var items = POPULAR_LENDERS.filter(function (n) { return !q || n.toLowerCase().indexOf(q) !== -1; });
+        var listEl = byId("pickerList");
+        if (!items.length) { listEl.innerHTML = '<div class="p-4 text-center text-xs text-slate-500">No matching app. Use "Add New Loan Account" above.</div>'; return; }
+        listEl.innerHTML = items.map(function (name) {
+          var added = existing.indexOf(name.toLowerCase()) !== -1;
+          return '<button type="button" data-pick-name="' + escapeHtml(name) + '" class="w-full px-3 py-2 flex items-center justify-between hover:bg-slate-50 transition text-left">' +
+            '<div class="flex items-center gap-2.5 min-w-0"><div class="w-7 h-7 rounded-full bg-[#0B4EA2] text-white font-bold text-xs flex items-center justify-center shrink-0">' + escapeHtml(getInitials(name)) + '</div>' +
+            '<span class="text-xs sm:text-sm font-semibold text-slate-900 truncate">' + escapeHtml(name) + '</span></div>' +
+            '<span class="text-[11px] font-semibold whitespace-nowrap shrink-0 ' + (added ? 'text-emerald-700' : 'text-[#0B4EA2]') + '">' + (added ? 'Added' : 'Select') + '</span></button>';
+        }).join("");
+      }
+
+      function openAccountForm(editId, prefillName) {
+        editingLenderId = editId || null;
+        var input = byId("lenderNameInput");
+        byId("lenderNameError").classList.add("hidden");
+        if (editingLenderId) {
+          var existing = state.lenders.find(function (l) { return l.id === editingLenderId; });
+          byId("accountFormTitle").textContent = "Edit Loan Account";
+          input.value = existing ? existing.name : "";
+        } else {
+          byId("accountFormTitle").textContent = "Add Loan Account";
+          input.value = prefillName || "";
+        }
+        showView("accountFormView");
+        setTimeout(function () { input.focus(); }, 60);
+      }
+
+      function getActiveLender() { return state.lenders.find(function (l) { return l.id === activeLenderId; }) || null; }
+
+      function openDetailView(lenderId) {
+        activeLenderId = lenderId;
+        closedLoansExpanded = false;
+        renderDetailView();
+        showView("detailView");
+      }
+
+      function renderDetailView() {
+        var lender = getActiveLender();
+        if (!lender) { showView("homeView"); renderHome(); return; }
+        var s = getLenderSummary(lender);
+        byId("detailAvatar").textContent = getInitials(lender.name);
+        byId("detailLenderName").textContent = lender.name;
+        byId("detailOutstanding").textContent = formatINR(s.outstanding);
+        byId("detailMetaLine").textContent = s.activeCount + " active • " + s.closedCount + " closed • Monthly EMI: " + formatINR(s.monthlyEmi);
+        byId("detailLoansCount").textContent = lender.loans.length + (lender.loans.length === 1 ? " loan" : " loans");
+
+        var activeLoans = lender.loans.filter(function (ln) { return !isLoanClosed(ln); });
+        var closedLoans = lender.loans.filter(function (ln) { return isLoanClosed(ln); });
+        var activeEl = byId("detailActiveLoansList");
+
+        if (!activeLoans.length) {
+          activeEl.innerHTML = '<div class="bg-white rounded-xl border border-slate-200/80 p-3 text-center text-xs font-medium text-slate-500">' + (closedLoans.length ? "All loans closed! No active EMIs remaining." : "No loans added yet. Tap ENTRY LOAN AMOUNT ₹ below.") + '</div>';
+        } else {
+          activeEl.innerHTML = activeLoans.map(function (ln) {
+            var rem = getLoanRemaining(ln), paidEmis = getLoanEmisPaid(ln), nextDue = getNextDueDate(ln), diff = daysDiffFromToday(nextDue);
+            var badgeClass = diff < 0 ? "bg-red-50 text-[#C62828]" : (diff === 0 ? "bg-amber-50 text-amber-800" : "bg-blue-50 text-[#0B4EA2]");
+            var badgeText = diff < 0 ? "Overdue " + Math.abs(diff) + "d" : (diff === 0 ? "Due Today" : "Next: " + formatShortDate(nextDue));
+            var pct = ln.principal > 0 ? Math.min(100, Math.round(((ln.principal - rem) / ln.principal) * 100)) : 0;
+            var isOpen = !!expandedSchedules[ln.id];
+            var schedHtml = isOpen ? ('<div class="mt-1.5 pt-1.5 border-t border-slate-100 space-y-1">' + (ln.dueDates || []).map(function (dStr, idx) {
+              var isPaid = idx < paidEmis, dDiff = daysDiffFromToday(dStr);
+              var pill = isPaid ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 nowrap-badge">Paid</span>'
+                : (dDiff < 0 ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-red-50 text-[#C62828] nowrap-badge">Overdue</span>' : '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 text-slate-600 nowrap-badge">Upcoming</span>');
+              return '<div class="flex items-center justify-between gap-2 py-1 px-2 rounded-md bg-slate-50 text-[10px]"><span class="font-semibold text-slate-700 whitespace-nowrap">EMI ' + (idx + 1) + '</span><span class="text-slate-600 tabular-nums whitespace-nowrap">' + formatShortDate(dStr) + '</span>' + pill + '</div>';
+            }).join("") + '</div>') : "";
+            return '<div class="bg-white rounded-xl border border-slate-200/90 px-3 py-2 shadow-xs">' +
+              '<div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-xs sm:text-sm font-bold text-slate-900 truncate">' + escapeHtml(ln.label) + '</div><div class="text-[10px] text-slate-500 mt-0.5 tabular-nums truncate">Orig: ' + formatINR(ln.principal) + ' • ' + ln.tenureMonths + ' mo</div></div><span class="px-2 py-0.5 rounded-full text-[9px] font-bold nowrap-badge ' + badgeClass + '">' + escapeHtml(badgeText) + '</span></div>' +
+              '<div class="grid grid-cols-3 gap-1.5 mt-1.5 text-[10px]"><div class="min-w-0"><span class="text-slate-400 block text-[9px] whitespace-nowrap">EMI</span><span class="font-bold text-slate-800 tabular-nums whitespace-nowrap">' + formatINR(ln.monthlyEmi) + '</span></div><div class="min-w-0"><span class="text-slate-400 block text-[9px] whitespace-nowrap">Paid</span><span class="font-bold text-[#0B4EA2] tabular-nums whitespace-nowrap">' + paidEmis + '/' + ln.tenureMonths + '</span></div><div class="text-right min-w-0"><span class="text-slate-400 block text-[9px] whitespace-nowrap">Remaining</span><span class="font-bold text-[#C62828] tabular-nums whitespace-nowrap">' + formatINR(rem) + '</span></div></div>' +
+              '<div class="w-full h-1 bg-slate-100 rounded-full overflow-hidden mt-1.5"><div class="h-full bg-[#0B4EA2] rounded-full" style="width:' + pct + '%"></div></div>' +
+              '<button type="button" data-toggle-sched="' + escapeHtml(ln.id) + '" class="mt-1 text-[10px] font-semibold text-[#0B4EA2] hover:underline whitespace-nowrap">' + (isOpen ? 'Hide schedule ▴' : 'View schedule (' + ln.tenureMonths + ') ▾') + '</button>' + schedHtml + '</div>';
+          }).join("");
+        }
+
+        var closedSec = byId("closedLoansSection"), closedList = byId("detailClosedLoansList");
+        if (closedLoans.length) {
+          closedSec.classList.remove("hidden");
+          byId("closedLoansToggleText").textContent = "Closed Loans (" + closedLoans.length + ") • View history";
+          byId("closedLoansChevron").textContent = closedLoansExpanded ? "▴" : "▾";
+          closedList.classList.toggle("hidden", !closedLoansExpanded);
+          closedList.innerHTML = closedLoans.map(function (ln) {
+            return '<div class="bg-white rounded-lg border border-slate-200/70 px-3 py-1.5 flex items-center justify-between gap-2 text-[10px]"><div class="min-w-0 truncate"><span class="font-semibold text-slate-700">' + escapeHtml(ln.label) + '</span><span class="text-slate-400 ml-1.5 tabular-nums">' + formatINR(ln.principal) + ' • ' + ln.tenureMonths + '/' + ln.tenureMonths + '</span></div><div class="flex items-center gap-1.5 shrink-0"><span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 nowrap-badge">Closed</span><span class="font-bold text-slate-600 tabular-nums whitespace-nowrap">₹0</span></div></div>';
+          }).join("");
+        } else { closedSec.classList.add("hidden"); }
+
+        var sortedAsc = (lender.entries || []).slice().sort(function (a, b) {
+          var da = (a.date || "") + "T" + (a.time || "00:00"), db = (b.date || "") + "T" + (b.time || "00:00");
+          if (da !== db) return da < db ? -1 : 1;
+          return (a.createdAt || 0) - (b.createdAt || 0);
+        });
+        var running = 0, balMap = {};
+        sortedAsc.forEach(function (ent) { running += (ent.type === "loan" ? 1 : -1) * (Number(ent.amount) || 0); balMap[ent.id] = running; });
+        var grouped = [], groupMap = {};
+        sortedAsc.slice().reverse().forEach(function (ent) {
+          var dKey = ent.date || todayISO();
+          if (!groupMap[dKey]) { groupMap[dKey] = { date: dKey, items: [] }; grouped.push(groupMap[dKey]); }
+          groupMap[dKey].items.push(ent);
+        });
+        var ledgerEl = byId("detailLedgerList");
+        if (!grouped.length) { ledgerEl.innerHTML = '<div class="bg-white rounded-b-xl border border-slate-200/80 p-5 text-center text-xs text-slate-500">No entries recorded yet.</div>'; return; }
+        ledgerEl.innerHTML = grouped.map(function (grp) {
+          var rows = grp.items.map(function (ent) {
+            var isLoan = ent.type === "loan";
+            return '<button type="button" data-entry-id="' + escapeHtml(ent.id) + '" class="w-full grid grid-cols-12 text-left bg-white hover:bg-slate-50 border-t border-slate-100 transition">' +
+              '<div class="col-span-6 px-2.5 py-1.5 min-w-0"><div class="text-[10px] font-semibold text-slate-800 truncate tabular-nums">' + formatShortDate(ent.date) + ' • ' + formatTime12h(ent.time) + '</div>' + (ent.note ? '<div class="text-[9px] text-slate-500 truncate mt-0.5">' + escapeHtml(ent.note) + '</div>' : '') + '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 tabular-nums whitespace-nowrap">Bal. ' + formatINR(balMap[ent.id] || 0) + '</span></div>' +
+              '<div class="col-span-3 px-1.5 py-1.5 text-right border-l border-slate-100 whitespace-nowrap truncate ' + (!isLoan ? 'bg-red-50/40 text-[#C62828] font-bold text-[10px] tabular-nums' : '') + '">' + (!isLoan ? formatINR(ent.amount) : '') + '</div>' +
+              '<div class="col-span-3 px-1.5 py-1.5 text-right border-l border-slate-100 whitespace-nowrap truncate ' + (isLoan ? 'bg-emerald-50/40 text-[#15803D] font-bold text-[10px] tabular-nums' : '') + '">' + (isLoan ? formatINR(ent.amount) : '') + '</div></button>';
+          }).join("");
+          return '<div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden shadow-xs"><div class="bg-slate-50 px-3 py-1 text-[10px] font-semibold text-slate-500 text-center whitespace-nowrap">' + formatGroupDate(grp.date) + '</div>' + rows + '</div>';
+        }).join("");
+      }
+
+      function openEntryDetails(entryId) {
+        var lender = getActiveLender(); if (!lender) return;
+        var entry = lender.entries.find(function (e) { return e.id === entryId; });
+        if (!entry) { activeEntryId = null; renderDetailView(); renderHome(); showView("detailView"); return; }
+        activeEntryId = entryId;
+        var sortedAsc = (lender.entries || []).slice().sort(function (a, b) {
+          var da = (a.date || "") + "T" + (a.time || "00:00"), db = (b.date || "") + "T" + (b.time || "00:00");
+          if (da !== db) return da < db ? -1 : 1;
+          return (a.createdAt || 0) - (b.createdAt || 0);
+        });
+        var running = 0, bal = 0;
+        sortedAsc.forEach(function (e) { running += (e.type === "loan" ? 1 : -1) * (Number(e.amount) || 0); if (e.id === entry.id) bal = running; });
+        var isLoan = entry.type === "loan";
+        byId("edAvatar").textContent = getInitials(lender.name);
+        byId("edLenderName").textContent = lender.name;
+        byId("edDateTime").textContent = formatShortDate(entry.date) + " • " + formatTime12h(entry.time);
+        byId("edAmount").textContent = formatINR(entry.amount);
+        byId("edAmount").className = "text-base sm:text-lg font-extrabold tabular-nums whitespace-nowrap " + (isLoan ? "text-[#15803D]" : "text-[#C62828]");
+        byId("edTypeLabel").textContent = isLoan ? "Loan Amount" : "Payment";
+        byId("edRunningBalance").textContent = formatINR(bal);
+        var linked = entry.loanId ? lender.loans.find(function (ln) { return ln.id === entry.loanId; }) : null;
+        byId("edLoanLabel").textContent = linked ? linked.label : (isLoan ? "New Loan Tranche" : "General / FIFO");
+        if (entry.note) { byId("edNoteRow").classList.remove("hidden"); byId("edNoteText").textContent = entry.note; } else { byId("edNoteRow").classList.add("hidden"); }
+        showView("entryDetailsView");
+      }
+
+      function openEditEntryModal(entryId) {
+        var lender = getActiveLender(); if (!lender) return;
+        var entry = lender.entries.find(function (e) { return e.id === entryId; });
+        if (!entry) { activeEntryId = null; editingEntryId = null; return; }
+        editingEntryId = entryId;
+        var isLoan = entry.type === "loan";
+        byId("editEntryTitle").textContent = isLoan ? "Edit Loan Amount" : "Edit Payment";
+        byId("editEntryTitle").className = "text-sm font-bold truncate " + (isLoan ? "text-[#15803D]" : "text-[#C62828]");
+        byId("editEntryError").classList.add("hidden");
+        byId("editEntryAmountInput").value = String(entry.amount || "");
+        byId("editEntryDateInput").value = entry.date || todayISO();
+        byId("editEntryTimeInput").value = entry.time || nowTimeHHMM();
+        byId("editEntryNoteInput").value = entry.note || "";
+        byId("editEntryModal").classList.remove("hidden");
+      }
+
+      function rebuildMonthlyDueDatesList(customDates) {
+        var tenure = Math.max(0, Math.min(120, parseInt(byId("loanTenureInput").value, 10) || 0));
+        var firstDue = byId("firstDueDateInput").value || addMonthsToISO(todayISO(), 1);
+        var container = byId("monthlyDueDatesList");
+        byId("scheduleCountBadge").textContent = tenure + (tenure === 1 ? " month" : " months");
+        if (!tenure) { container.innerHTML = '<div class="text-[11px] text-slate-400 py-1.5 text-center">Enter tenure to generate monthly due dates.</div>'; return; }
+        var html = "";
+        for (var i = 0; i < tenure; i++) {
+          var val = (customDates && customDates[i]) ? customDates[i] : addMonthsToISO(firstDue, i);
+          html += '<div class="flex items-center justify-between gap-2"><span class="text-[11px] font-semibold text-slate-600 w-14 shrink-0 whitespace-nowrap">EMI ' + (i + 1) + '</span><input type="date" data-due-idx="' + i + '" value="' + escapeHtml(val) + '" class="flex-1 px-2 py-1 rounded-md border border-slate-300 bg-white text-[11px] focus:outline-none focus:border-[#0B4EA2]" /></div>';
+        }
+        container.innerHTML = html;
+      }
+
+      function openAddLoanModal() {
+        var lender = getActiveLender(); if (!lender) return;
+        byId("addLoanError").classList.add("hidden");
+        byId("loanAmountInput").value = ""; byId("loanTenureInput").value = ""; byId("loanMonthlyEmiInput").value = "";
+        byId("firstDueDateInput").value = addMonthsToISO(todayISO(), 1);
+        byId("loanLabelInput").value = lender.name + " Loan " + (lender.loans.length + 1);
+        rebuildMonthlyDueDatesList([]);
+        byId("addLoanModal").classList.remove("hidden");
+      }
+
+      function openPayEmiModal() {
+        var lender = getActiveLender(); if (!lender) return;
+        byId("payEmiError").classList.add("hidden");
+        byId("payEntryDateInput").value = todayISO(); byId("payEntryTimeInput").value = nowTimeHHMM();
+        byId("customPayAmountInput").value = ""; byId("customPayNoteInput").value = "";
+        var activeLoans = lender.loans.filter(function (ln) { return !isLoanClosed(ln); });
+        var quickEl = byId("quickPayEmiList");
+        if (!activeLoans.length) {
+          quickEl.innerHTML = '<div class="text-[11px] text-slate-500 bg-slate-50 rounded-lg p-2.5 border border-slate-200">No active loans. You can still record a custom payment below.</div>';
+        } else {
+          quickEl.innerHTML = activeLoans.map(function (ln) {
+            var rem = getLoanRemaining(ln), emiAmt = Math.min(rem, Math.round(Number(ln.monthlyEmi) || rem));
+            return '<button type="button" data-quick-loan="' + escapeHtml(ln.id) + '" data-quick-amt="' + emiAmt + '" class="w-full p-2 rounded-lg border border-slate-200 hover:border-[#C62828] bg-slate-50/70 hover:bg-red-50/40 flex items-center justify-between gap-2 transition text-left"><div class="min-w-0"><div class="text-xs font-bold text-slate-900 truncate">' + escapeHtml(ln.label) + '</div><div class="text-[10px] text-slate-500 tabular-nums truncate">Due: ' + formatShortDate(getNextDueDate(ln)) + ' • Rem: ' + formatINR(rem) + '</div></div><span class="px-2.5 py-1 rounded-md bg-[#C62828] text-white text-[11px] font-bold tabular-nums shrink-0 whitespace-nowrap">Pay EMI ' + formatINR(emiAmt) + '</span></button>';
+          }).join("");
+        }
+        var sel = byId("customPayLoanSelect"), opts = '<option value="">Auto (FIFO across active loans)</option>';
+        lender.loans.forEach(function (ln) {
+          var rem = getLoanRemaining(ln);
+          opts += '<option value="' + escapeHtml(ln.id) + '">' + escapeHtml(ln.label) + (rem > 0 ? ' (Rem: ' + formatINR(rem) + ')' : ' (Closed)') + '</option>';
+        });
+        sel.innerHTML = opts;
+        byId("payEmiModal").classList.remove("hidden");
+      }
+
+      function printSummaryReport(lender) {
+        var acc = state.account || {}, area = byId("printArea");
+        if (lender) {
+          var s = getLenderSummary(lender);
+          var rows = (lender.entries || []).slice().sort(function (a, b) { return (b.date + b.time).localeCompare(a.date + a.time); }).map(function (e) {
+            return '<tr><td style="padding:6px;border-bottom:1px solid #e2e8f0;">' + escapeHtml(formatShortDate(e.date) + ' ' + formatTime12h(e.time)) + '</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;">' + (e.type === 'loan' ? 'Loan Amount' : 'Pay Loan') + '</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;">' + escapeHtml(e.note || '') + '</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">' + formatINR(e.amount) + '</td></tr>';
+          }).join("");
+          area.innerHTML = '<h2 style="font-size:20px;font-weight:700;margin-bottom:4px;">' + escapeHtml(lender.name) + ' — Statement</h2><div style="font-size:12px;color:#475569;margin-bottom:12px;">Account Holder: ' + escapeHtml(acc.holderName || '') + ' • Generated: ' + formatShortDate(todayISO()) + '</div><div style="margin-bottom:14px;font-size:13px;">Outstanding: <strong>' + formatINR(s.outstanding) + '</strong> | Monthly EMI: <strong>' + formatINR(s.monthlyEmi) + '</strong> | Total Paid: <strong>' + formatINR(s.totalPaid) + '</strong></div><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr><th style="text-align:left;padding:6px;border-bottom:2px solid #0B4EA2;">Date/Time</th><th style="text-align:left;padding:6px;border-bottom:2px solid #0B4EA2;">Type</th><th style="text-align:left;padding:6px;border-bottom:2px solid #0B4EA2;">Note</th><th style="text-align:right;padding:6px;border-bottom:2px solid #0B4EA2;">Amount</th></tr></thead><tbody>' + rows + '</tbody></table>';
+        } else {
+          var rowsAll = state.lenders.map(function (l) {
+            var s = getLenderSummary(l);
+            return '<tr><td style="padding:6px;border-bottom:1px solid #e2e8f0;">' + escapeHtml(l.name) + '</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;">' + formatINR(s.totalLoan) + '</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;">' + formatINR(s.totalPaid) + '</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;">' + formatINR(s.monthlyEmi) + '</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">' + formatINR(s.outstanding) + '</td></tr>';
+          }).join("");
+          area.innerHTML = '<h2 style="font-size:20px;font-weight:700;margin-bottom:4px;">Personal Loan &amp; EMI Ledger — Summary Report</h2><div style="font-size:12px;color:#475569;margin-bottom:12px;">Account Holder: ' + escapeHtml(acc.holderName || '') + ' • Generated: ' + formatShortDate(todayISO()) + '</div><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr><th style="text-align:left;padding:6px;border-bottom:2px solid #0B4EA2;">Lender</th><th style="text-align:right;padding:6px;border-bottom:2px solid #0B4EA2;">Total Loan</th><th style="text-align:right;padding:6px;border-bottom:2px solid #0B4EA2;">Total Paid</th><th style="text-align:right;padding:6px;border-bottom:2px solid #0B4EA2;">Monthly EMI</th><th style="text-align:right;padding:6px;border-bottom:2px solid #0B4EA2;">Outstanding</th></tr></thead><tbody>' + rowsAll + '</tbody></table>';
+        }
+        area.classList.remove("hidden"); window.print();
+        setTimeout(function () { area.classList.add("hidden"); }, 500);
+      }
+
+      function buildIcsEventsForLoans(lenderName, loans) {
+        var events = [], nowStamp = new Date().toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+        (loans || []).forEach(function (ln) {
+          if (isLoanClosed(ln)) return;
+          var paidEmis = getLoanEmisPaid(ln), dates = ln.dueDates || [];
+          for (var i = paidEmis; i < dates.length; i++) {
+            var cleanDate = String(dates[i] || "").replace(/-/g, "");
+            if (cleanDate.length !== 8) continue;
+            events.push(["BEGIN:VEVENT", "UID:" + ln.id + "_emi_" + (i + 1) + "@loanledger", "DTSTAMP:" + nowStamp, "DTSTART;VALUE=DATE:" + cleanDate, "SUMMARY:" + lenderName + " - " + ln.label + " (EMI " + (i + 1) + "/" + ln.tenureMonths + " - ₹" + Math.round(ln.monthlyEmi || 0) + ")", "END:VEVENT"].join("\r\n"));
+          }
+        });
+        return events;
+      }
+
+      function downloadIcsFile(filename, events) {
+        if (!events.length) { showToast("No unpaid EMI dates to export."); return; }
+        var ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Personal Loan & EMI Ledger//EN\r\n" + events.join("\r\n") + "\r\nEND:VCALENDAR";
+        var blob = new Blob([ics], { type: "text/calendar;charset=utf-8" }), url = URL.createObjectURL(blob), a = document.createElement("a");
+        a.href = url; a.download = filename; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+        showToast("Exported " + events.length + " EMI calendar reminders.");
+      }
+
+      function exportAllIcsReminders() {
+        var allEvents = [];
+        state.lenders.forEach(function (l) { allEvents = allEvents.concat(buildIcsEventsForLoans(l.name, l.loans)); });
+        downloadIcsFile("all_emi_reminders_" + todayISO() + ".ics", allEvents);
+      }
+
+      function exportLenderIcs(lender) { downloadIcsFile(lender.name.toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_emi_reminders.ics", buildIcsEventsForLoans(lender.name, lender.loans)); }
+
+      function openHomeAccountModal() {
+        var acc = state.account || {};
+        var nameVal = acc.holderName || (currentUser && currentUser.name) || "—", addrVal = acc.address || "—", ageVal = acc.age || "—", phoneVal = acc.phone || "—", emailVal = acc.email || (currentUser && currentUser.email) || "—";
+        byId("accDetailName").textContent = nameVal; byId("accDetailAddress").textContent = addrVal; byId("accDetailAge").textContent = ageVal; byId("accDetailPhone").textContent = phoneVal; byId("accDetailEmail").textContent = emailVal;
+        byId("accountFormError").classList.add("hidden");
+        byId("accHolderNameInput").value = nameVal === "—" ? "" : nameVal; byId("accAddressInput").value = addrVal === "—" ? "" : addrVal; byId("accAgeInput").value = ageVal === "—" ? "" : ageVal; byId("accPhoneInput").value = phoneVal === "—" ? "" : phoneVal; byId("accEmailInput").value = emailVal === "—" ? "" : emailVal;
+        byId("accountModalTitle").textContent = "Account Details"; byId("accountModalSubtitle").textContent = "Account profile & cloud sync";
+        byId("accountDetailsPanel").classList.remove("hidden"); byId("accountForm").classList.add("hidden"); byId("accountModal").classList.remove("hidden");
+      }
+
+      function setAccountEditMode(isEdit) {
+        byId("accountFormError").classList.add("hidden"); byId("accountDetailsPanel").classList.toggle("hidden", isEdit); byId("accountForm").classList.toggle("hidden", !isEdit);
+        byId("accountModalTitle").textContent = isEdit ? "Edit Account" : "Account Details";
+        if (isEdit) setTimeout(function () { byId("accHolderNameInput").focus(); }, 60);
+      }
+
+      function openLenderAccountModal(lender) {
+        var s = getLenderSummary(lender);
+        byId("laDetailName").textContent = lender.name || "—"; byId("laModalOutstanding").textContent = formatINR(s.outstanding); byId("laModalMonthlyEmi").textContent = formatINR(s.monthlyEmi); byId("laModalActiveCount").textContent = String(s.activeCount); byId("laModalClosedCount").textContent = String(s.closedCount);
+        byId("lenderAccountModalError").classList.add("hidden"); byId("lenderAccountNameInput").value = lender.name || "";
+        byId("lenderAccountModalTitle").textContent = "Account Details"; byId("lenderAccountModalSubtitle").textContent = "Lender summary";
+        byId("lenderAccountDetailsPanel").classList.remove("hidden"); byId("lenderAccountModalForm").classList.add("hidden"); byId("lenderAccountModal").classList.remove("hidden");
+      }
+
+      function setLenderEditMode(isEdit) {
+        byId("lenderAccountModalError").classList.add("hidden"); byId("lenderAccountDetailsPanel").classList.toggle("hidden", isEdit); byId("lenderAccountModalForm").classList.toggle("hidden", !isEdit);
+        byId("lenderAccountModalTitle").textContent = isEdit ? "Edit Loan Account" : "Account Details";
+        if (isEdit) setTimeout(function () { byId("lenderAccountNameInput").focus(); }, 60);
+      }
+
+      document.addEventListener("click", function (e) {
+        var target = e.target; if (!target) return;
+        var closeBtn = target.closest("[data-close-modal]");
+        if (closeBtn) { var modalId = closeBtn.getAttribute("data-close-modal"); if (modalId === "confirmModal") closeConfirm(); else if (byId(modalId)) byId(modalId).classList.add("hidden"); return; }
+        var pop = byId("floatingPopover");
+        if (pop && !pop.classList.contains("hidden") && !pop.contains(target) && !target.closest("#homeMenuBtn") && !target.closest("#detailMenuBtn")) closePopover();
+
+        var actionEl = target.closest("[data-action]");
+        if (actionEl) {
+          var act = actionEl.getAttribute("data-action");
+          if (act === "auth-mode-signin") { setAuthMode("signin"); return; }
+          if (act === "auth-mode-signup") { setAuthMode("signup"); return; }
+          if (act === "enter-account-edit") { setAccountEditMode(true); return; }
+          if (act === "cancel-account-edit") { setAccountEditMode(false); return; }
+          if (act === "enter-lender-edit") { setLenderEditMode(true); return; }
+          if (act === "cancel-lender-edit") { setLenderEditMode(false); return; }
+          if (act === "toggle-auth-pwd") {
+            var pwd = byId("authPasswordInput"), isPwd = pwd.type === "password";
+            pwd.type = isPwd ? "text" : "password"; byId("eyeIconOpen").classList.toggle("hidden", isPwd); byId("eyeIconClosed").classList.toggle("hidden", !isPwd); return;
+          }
+          if (act === "open-readonly-account") {
+            var acc = state.account || {};
+            byId("roAccName").textContent = acc.holderName || (currentUser && currentUser.name) || "—"; byId("roAccAddress").textContent = acc.address || "—"; byId("roAccAge").textContent = acc.age || "—"; byId("roAccPhone").textContent = acc.phone || "—"; byId("roAccEmail").textContent = acc.email || (currentUser && currentUser.email) || "—";
+            byId("readOnlyAccountModal").classList.remove("hidden"); return;
+          }
+          if (act === "home-menu") {
+            e.stopPropagation();
+            openPopover(actionEl, [
+              { label: "Account", action: openHomeAccountModal },
+              { label: "Sync Now (Cloud)", action: function () { syncStateToCloud(function () { showToast("Synced to Firestore."); }); } },
+              { label: "Export .ics Reminders", action: exportAllIcsReminders },
+              { label: "Print / PDF Report", action: function () { printSummaryReport(null); } },
+              { label: "Log Out", danger: true, action: function () {
+                if (authCloud) authCloud.signOut().catch(function () {});
+                showAuthScreen("", "Logged out.");
+              }}
+            ]); return;
+          }
+          if (act === "open-picker") { pickerQuery = ""; byId("pickerSearchInput").value = ""; renderPickerList(); showView("pickerView"); return; }
+          if (act === "picker-back") { showView("homeView"); renderHome(); return; }
+          if (act === "new-account-form") { openAccountForm(null, ""); return; }
+          if (act === "account-form-back") { if (editingLenderId) openDetailView(editingLenderId); else showView("pickerView"); return; }
+          if (act === "detail-back") { activeLenderId = null; showView("homeView"); renderHome(); return; }
+          if (act === "open-readonly-lender") {
+            var lenderRO = getActiveLender(); if (!lenderRO) return;
+            var sRO = getLenderSummary(lenderRO);
+            byId("roLenderName").textContent = lenderRO.name; byId("roLenderOutstanding").textContent = formatINR(sRO.outstanding); byId("roLenderMonthlyEmi").textContent = formatINR(sRO.monthlyEmi); byId("roLenderActiveCount").textContent = String(sRO.activeCount); byId("roLenderClosedCount").textContent = String(sRO.closedCount);
+            byId("readOnlyLenderModal").classList.remove("hidden"); return;
+          }
+          if (act === "detail-menu") {
+            e.stopPropagation();
+            var lenderM = getActiveLender(); if (!lenderM) return;
+            openPopover(actionEl, [
+              { label: "Account", action: function () { openLenderAccountModal(lenderM); } },
+              { label: "Export .ics Reminders", action: function () { exportLenderIcs(lenderM); } },
+              { label: "Delete Account", danger: true, action: function () {
+                openConfirm("Delete Loan Account", "Delete " + lenderM.name + " and all of its loans and entries?", function () {
+                  var delId = lenderM.id;
+                  state.lenders = state.lenders.filter(function (l) { return l.id !== delId; });
+                  saveLocalState();
+                  deleteLenderFromCloud(delId);
+                  activeLenderId = null; showView("homeView"); renderHome(); showToast("Loan account deleted.");
+                });
+              }}
+            ]); return;
+          }
+          if (act === "toggle-closed-loans") { closedLoansExpanded = !closedLoansExpanded; renderDetailView(); return; }
+          if (act === "detail-report") { var lenderRep = getActiveLender(); if (lenderRep) printSummaryReport(lenderRep); return; }
+          if (act === "open-add-loan") { openAddLoanModal(); return; }
+          if (act === "open-pay-emi") { openPayEmiModal(); return; }
+          if (act === "entry-details-back") { activeEntryId = null; renderDetailView(); showView("detailView"); return; }
+          if (act === "edit-entry") { if (activeEntryId) openEditEntryModal(activeEntryId); return; }
+          if (act === "delete-entry") {
+            var lenderDel = getActiveLender(), entryToDeleteId = activeEntryId;
+            if (!lenderDel || !entryToDeleteId) return;
+            openConfirm("Delete Entry", "Delete this entry and recalculate balances?", function () {
+              var currentLender = getActiveLender(); if (!currentLender || !entryToDeleteId) return;
+              var targetEntry = currentLender.entries.find(function (ent) { return ent.id === entryToDeleteId; });
+              if (targetEntry && targetEntry.type === "loan" && targetEntry.loanId) {
+                currentLender.loans = (currentLender.loans || []).filter(function (ln) { return ln.id !== targetEntry.loanId; });
+                delete expandedSchedules[targetEntry.loanId];
+              }
+              currentLender.entries = (currentLender.entries || []).filter(function (ent) { return ent.id !== entryToDeleteId; });
+              recalculateLenderLoansFromEntries(currentLender);
+              saveUserState();
+              if (targetEntry) deleteEntryFromCloud(currentLender.id, targetEntry);
+              if (activeEntryId === entryToDeleteId) activeEntryId = null;
+              if (editingEntryId === entryToDeleteId) editingEntryId = null;
+              byId("editEntryModal").classList.add("hidden");
+              renderDetailView(); renderHome(); showView("detailView"); showToast("Entry deleted.");
+            }); return;
+          }
+        }
+
+        var filterChip = target.closest(".filter-chip");
+        if (filterChip) {
+          activeFilter = filterChip.getAttribute("data-filter") || "all";
+          document.querySelectorAll(".filter-chip").forEach(function (c) {
+            c.className = "filter-chip px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 whitespace-nowrap transition " + (c === filterChip ? "bg-[#0B4EA2] text-white" : "bg-white text-slate-600 border border-slate-200");
+          });
+          renderHome(); return;
+        }
+        var lenderBtn = target.closest("[data-lender-id]");
+        if (lenderBtn) { openDetailView(lenderBtn.getAttribute("data-lender-id")); return; }
+        var pickBtn = target.closest("[data-pick-name]");
+        if (pickBtn) { openAccountForm(null, pickBtn.getAttribute("data-pick-name")); return; }
+        var schedBtn = target.closest("[data-toggle-sched]");
+        if (schedBtn) { var sid = schedBtn.getAttribute("data-toggle-sched"); expandedSchedules[sid] = !expandedSchedules[sid]; renderDetailView(); return; }
+        var entryBtn = target.closest("[data-entry-id]");
+        if (entryBtn) { openEntryDetails(entryBtn.getAttribute("data-entry-id")); return; }
+        var quickPayBtn = target.closest("[data-quick-loan]");
+        if (quickPayBtn) {
+          var lenderQP = getActiveLender(); if (!lenderQP) return;
+          var loanId = quickPayBtn.getAttribute("data-quick-loan"), amt = Number(quickPayBtn.getAttribute("data-quick-amt")) || 0;
+          var entryDate = byId("payEntryDateInput").value || todayISO(), entryTime = byId("payEntryTimeInput").value || nowTimeHHMM();
+          var targetLoan = lenderQP.loans.find(function (ln) { return ln.id === loanId; });
+          if (!targetLoan || amt <= 0) return;
+          lenderQP.entries.push({ id: "ent_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6), type: "payment", amount: amt, date: entryDate, time: entryTime, note: targetLoan.label + " EMI", loanId: loanId, createdAt: Date.now() });
+          recalculateLenderLoansFromEntries(lenderQP); saveUserState(); byId("payEmiModal").classList.add("hidden"); renderDetailView(); renderHome(); showToast("Recorded EMI payment of " + formatINR(amt));
+        }
+      });
+
+      function onSignedInUser(fbUser, preferredName) {
+        currentUser = {
+          id: fbUser.uid,
+          email: fbUser.email || "",
+          name: preferredName || fbUser.displayName || (fbUser.email ? fbUser.email.split("@")[0] : "Account")
+        };
+        state = loadLocalState(currentUser);
+        if (!state.account.holderName) state.account.holderName = currentUser.name;
+        if (!state.account.email) state.account.email = currentUser.email;
+        byId("authView").classList.add("hidden");
+        byId("appShell").classList.remove("hidden");
+        showView("homeView");
+        renderHome();
+
+        pullStateFromCloud(currentUser, function (cloudData) {
+          if (cloudData) {
+            state = cloudData;
+            saveLocalState();
+            renderHome();
+            if (!byId("detailView").classList.contains("hidden")) renderDetailView();
+          } else {
+            syncStateToCloud();
+          }
+        });
+      }
+
+      byId("authForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var nameVal = byId("authNameInput").value.trim(), emailVal = byId("authEmailInput").value.trim().toLowerCase(), pwdVal = byId("authPasswordInput").value, errBox = byId("authErrorBox");
+        if (!emailVal || emailVal.indexOf("@") === -1) { errBox.textContent = "Please enter a valid email address."; errBox.classList.remove("hidden"); return; }
+        if (!pwdVal || pwdVal.length < 6) { errBox.textContent = "Password must be at least 6 characters."; errBox.classList.remove("hidden"); return; }
+        if (!authCloud) { errBox.textContent = "Firebase failed to load. Check your internet connection."; errBox.classList.remove("hidden"); return; }
+
+        if (authMode === "signup") {
+          if (!nameVal) { errBox.textContent = "Please enter your full name."; errBox.classList.remove("hidden"); return; }
+          authCloud.createUserWithEmailAndPassword(emailVal, pwdVal).then(function (cred) {
+            cred.user.updateProfile({ displayName: nameVal }).catch(function () {});
+            errBox.classList.add("hidden");
+            onSignedInUser(cred.user, nameVal);
+            showToast("Welcome, " + nameVal);
+          }).catch(function (err) {
+            errBox.textContent = err.message || "Could not create account.";
+            errBox.classList.remove("hidden");
+          });
+        } else {
+          authCloud.signInWithEmailAndPassword(emailVal, pwdVal).then(function (cred) {
+            errBox.classList.add("hidden");
+            onSignedInUser(cred.user, "");
+            showToast("Welcome back!");
+          }).catch(function (err) {
+            errBox.textContent = err.message || "Invalid email or password.";
+            errBox.classList.remove("hidden");
+          });
+        }
+      });
+
+      byId("accountForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var nameVal = byId("accHolderNameInput").value.trim(), addrVal = byId("accAddressInput").value.trim(), ageVal = byId("accAgeInput").value.trim(), phoneVal = byId("accPhoneInput").value.trim(), emailVal = byId("accEmailInput").value.trim().toLowerCase(), errBox = byId("accountFormError");
+        if (!nameVal) { errBox.textContent = "Name is required."; errBox.classList.remove("hidden"); return; }
+        if (currentUser) currentUser.name = nameVal;
+        if (authCloud && authCloud.currentUser) {
+          authCloud.currentUser.updateProfile({ displayName: nameVal }).catch(function () {});
+        }
+        state.account = { holderName: nameVal, address: addrVal, age: ageVal, phone: phoneVal, email: emailVal || (currentUser && currentUser.email) || "" };
+        saveUserState();
+        byId("accountModal").classList.add("hidden"); renderHome(); showToast("Account details updated.");
+      });
+
+      byId("lenderAccountForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var nameVal = byId("lenderNameInput").value.trim();
+        if (!nameVal) { byId("lenderNameError").classList.remove("hidden"); return; }
+        byId("lenderNameError").classList.add("hidden");
+        if (editingLenderId) {
+          var existing = state.lenders.find(function (l) { return l.id === editingLenderId; });
+          if (existing) { existing.name = nameVal; saveUserState(); openDetailView(existing.id); showToast("Loan account updated."); return; }
+        }
+        var newLender = { id: "lnd_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6), name: nameVal, loans: [], entries: [], createdAt: Date.now() };
+        state.lenders.unshift(newLender); saveUserState(); openDetailView(newLender.id); showToast("Loan account created.");
+      });
+
+      byId("lenderAccountModalForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var lender = getActiveLender(); if (!lender) return;
+        var nameVal = byId("lenderAccountNameInput").value.trim(), errBox = byId("lenderAccountModalError");
+        if (!nameVal) { errBox.textContent = "Please enter a loan account or lender name."; errBox.classList.remove("hidden"); return; }
+        errBox.classList.add("hidden"); lender.name = nameVal; saveUserState(); byId("lenderAccountModal").classList.add("hidden"); renderDetailView(); renderHome(); showToast("Loan account updated.");
+      });
+
+      byId("addLoanForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var lender = getActiveLender(); if (!lender) return;
+        var amount = Number(byId("loanAmountInput").value), tenure = parseInt(byId("loanTenureInput").value, 10), emi = Number(byId("loanMonthlyEmiInput").value), firstDue = byId("firstDueDateInput").value || addMonthsToISO(todayISO(), 1), label = byId("loanLabelInput").value.trim() || (lender.name + " Loan " + (lender.loans.length + 1)), errBox = byId("addLoanError");
+        if (!amount || amount <= 0) { errBox.textContent = "Please enter a valid loan amount."; errBox.classList.remove("hidden"); return; }
+        if (!tenure || tenure < 1) { errBox.textContent = "Please enter a valid tenure in months."; errBox.classList.remove("hidden"); return; }
+        if (!emi || emi <= 0) emi = Math.ceil(amount / tenure);
+        var dueDates = [], inputs = byId("monthlyDueDatesList").querySelectorAll("[data-due-idx]");
+        for (var i = 0; i < tenure; i++) { var inp = inputs[i]; dueDates.push((inp && inp.value) ? inp.value : addMonthsToISO(firstDue, i)); }
+        var loanId = "loan_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
+        lender.loans.unshift({ id: loanId, label: label, principal: amount, tenureMonths: tenure, monthlyEmi: emi, firstDueDate: firstDue, dueDates: dueDates, paidAmount: 0, createdAt: Date.now() });
+        lender.entries.push({ id: "ent_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6), type: "loan", amount: amount, date: todayISO(), time: nowTimeHHMM(), note: label, loanId: loanId, createdAt: Date.now() });
+        recalculateLenderLoansFromEntries(lender); saveUserState(); byId("addLoanModal").classList.add("hidden"); renderDetailView(); renderHome(); showToast("Added " + label + " (" + formatINR(amount) + ")");
+      });
+
+      byId("customPayForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var lender = getActiveLender(); if (!lender) return;
+        var amt = Number(byId("customPayAmountInput").value), entryDate = byId("payEntryDateInput").value || todayISO(), entryTime = byId("payEntryTimeInput").value || nowTimeHHMM(), loanId = byId("customPayLoanSelect").value || null, note = byId("customPayNoteInput").value.trim() || "Custom Payment", errBox = byId("payEmiError");
+        if (!amt || amt <= 0) { errBox.textContent = "Please enter a valid payment amount."; errBox.classList.remove("hidden"); return; }
+        lender.entries.push({ id: "ent_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6), type: "payment", amount: amt, date: entryDate, time: entryTime, note: note, loanId: loanId, createdAt: Date.now() });
+        recalculateLenderLoansFromEntries(lender); saveUserState(); byId("payEmiModal").classList.add("hidden"); renderDetailView(); renderHome(); showToast("Recorded custom payment of " + formatINR(amt));
+      });
+
+      byId("editEntryForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var lender = getActiveLender(); if (!lender || !editingEntryId) return;
+        var entry = lender.entries.find(function (x) { return x.id === editingEntryId; }); if (!entry) return;
+        var amt = Number(byId("editEntryAmountInput").value), dt = byId("editEntryDateInput").value || todayISO(), tm = byId("editEntryTimeInput").value || nowTimeHHMM(), note = byId("editEntryNoteInput").value.trim(), errBox = byId("editEntryError");
+        if (!amt || amt <= 0) { errBox.textContent = "Please enter a valid amount."; errBox.classList.remove("hidden"); return; }
+        entry.amount = amt; entry.date = dt; entry.time = tm; entry.note = note;
+        if (entry.type === "loan" && entry.loanId) {
+          var ln = lender.loans.find(function (x) { return x.id === entry.loanId; });
+          if (ln) { ln.principal = amt; if (ln.tenureMonths > 0) ln.monthlyEmi = Math.ceil(amt / ln.tenureMonths); }
+        }
+        recalculateLenderLoansFromEntries(lender); saveUserState(); byId("editEntryModal").classList.add("hidden"); openEntryDetails(entry.id); renderHome(); showToast("Entry updated.");
+      });
+
+      byId("confirmOkBtn").addEventListener("click", function () { var cb = pendingConfirmCallback; closeConfirm(); if (typeof cb === "function") cb(); });
+
+      byId("searchInput").addEventListener("input", function (e) { searchQuery = e.target.value || ""; renderHome(); });
+      byId("pickerSearchInput").addEventListener("input", function (e) { pickerQuery = e.target.value || ""; renderPickerList(); });
+      byId("loanAmountInput").addEventListener("input", function () { var amt = Number(byId("loanAmountInput").value) || 0, tenure = parseInt(byId("loanTenureInput").value, 10) || 0; if (amt > 0 && tenure > 0) byId("loanMonthlyEmiInput").value = String(Math.ceil(amt / tenure)); });
+      byId("loanTenureInput").addEventListener("input", function () { var amt = Number(byId("loanAmountInput").value) || 0, tenure = parseInt(byId("loanTenureInput").value, 10) || 0; if (amt > 0 && tenure > 0) byId("loanMonthlyEmiInput").value = String(Math.ceil(amt / tenure)); rebuildMonthlyDueDatesList([]); });
+      byId("firstDueDateInput").addEventListener("change", function () { rebuildMonthlyDueDatesList([]); });
+
+      if (cloudEnabled && authCloud) {
+        authCloud.onAuthStateChanged(function (fbUser) {
+          if (fbUser && !currentUser) {
+            onSignedInUser(fbUser, "");
+          } else if (!fbUser && !currentUser) {
+            showAuthScreen("", "");
+          }
+        });
+      } else {
+        showAuthScreen("", "");
+      }
+    });
+  </script>
+</body>
+</html>
