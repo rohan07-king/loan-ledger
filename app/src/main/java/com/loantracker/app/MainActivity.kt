@@ -10,6 +10,8 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -18,13 +20,19 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 
 class MainActivity : ComponentActivity() {
+    private lateinit var rootLayout: FrameLayout
     private lateinit var webView: WebView
+    private lateinit var offlineOverlay: LinearLayout
     private val appUrl = "https://rohan07-king.github.io/loan-ledger/"
     private var isShowingOfflineError = false
 
@@ -39,6 +47,10 @@ class MainActivity : ComponentActivity() {
         requestNotificationPermissionIfNeeded()
 
         try {
+            rootLayout = FrameLayout(this).apply {
+                setBackgroundColor(Color.parseColor("#0B4EA2"))
+            }
+
             webView = WebView(this).apply {
                 setBackgroundColor(Color.parseColor("#0B4EA2"))
                 settings.javaScriptEnabled = true
@@ -65,6 +77,7 @@ class MainActivity : ComponentActivity() {
                     if (request?.isForMainFrame == true) {
                         isShowingOfflineError = true
                         webView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+                        showOfflineOverlay(true)
                     }
                 }
 
@@ -72,19 +85,38 @@ class MainActivity : ComponentActivity() {
                     super.onPageFinished(view, url)
                     if (url != null && url.startsWith(appUrl) && !isShowingOfflineError) {
                         webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
+                        showOfflineOverlay(false)
                     }
-                    if (url == appUrl) {
-                        isShowingOfflineError = false
+                    if (url == appUrl && !isShowingOfflineError) {
+                        showOfflineOverlay(false)
                     }
                 }
             }
 
+            offlineOverlay = buildOfflineOverlay()
+            rootLayout.addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+            rootLayout.addView(
+                offlineOverlay,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+
+            setContentView(rootLayout)
             webView.loadUrl(appUrl)
-            setContentView(webView)
 
             onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (webView.canGoBack()) {
+                    if (offlineOverlay.visibility == View.VISIBLE) {
+                        retryLoad()
+                    } else if (webView.canGoBack()) {
                         webView.goBack()
                     } else {
                         isEnabled = false
@@ -95,6 +127,54 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) {
             finish()
         }
+    }
+
+    private fun buildOfflineOverlay(): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#0B4EA2"))
+            setPadding(48, 48, 48, 48)
+            visibility = View.GONE
+
+            val titleView = TextView(this@MainActivity).apply {
+                text = "Connection issue"
+                setTextColor(Color.WHITE)
+                textSize = 22f
+                gravity = Gravity.CENTER
+            }
+
+            val subtitleView = TextView(this@MainActivity).apply {
+                text = "Check internet or try again."
+                setTextColor(Color.parseColor("#D9E8FF"))
+                textSize = 15f
+                gravity = Gravity.CENTER
+                setPadding(0, 16, 0, 40)
+            }
+
+            val retryButton = Button(this@MainActivity).apply {
+                text = "Retry"
+                setBackgroundColor(Color.WHITE)
+                setTextColor(Color.parseColor("#0B4EA2"))
+                setPadding(64, 24, 64, 24)
+                setOnClickListener { retryLoad() }
+            }
+
+            addView(titleView)
+            addView(subtitleView)
+            addView(retryButton)
+        }
+    }
+
+    private fun retryLoad() {
+        isShowingOfflineError = false
+        showOfflineOverlay(false)
+        webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
+        webView.loadUrl(appUrl)
+    }
+
+    private fun showOfflineOverlay(show: Boolean) {
+        offlineOverlay.visibility = if (show) View.VISIBLE else View.GONE
     }
 
     private fun requestNotificationPermissionIfNeeded() {
