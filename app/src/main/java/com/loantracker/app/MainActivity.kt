@@ -10,6 +10,8 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -27,6 +29,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private val appUrl = "https://rohan07-king.github.io/loan-ledger/"
     private var isShowingOfflineError = false
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val notifPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -64,16 +67,16 @@ class MainActivity : ComponentActivity() {
                 ) {
                     if (request?.isForMainFrame == true) {
                         isShowingOfflineError = true
-                        val activeWebView: WebView = view ?: webView
-                        activeWebView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
-                        showOfflinePage(activeWebView)
+                        mainHandler.post {
+                            renderOfflineView()
+                        }
                     }
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     if (url != null && url.startsWith(appUrl) && !isShowingOfflineError) {
-                        view?.settings?.cacheMode = WebSettings.LOAD_DEFAULT
+                        webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
                     }
                     if (url == appUrl) {
                         isShowingOfflineError = false
@@ -99,7 +102,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun showOfflinePage(targetView: WebView) {
+    private fun renderOfflineView() {
+        if (!::webView.isInitialized) return
+        webView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
         val offlineHtml = """
             <html>
             <body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;color:#fff;background:#0B4EA2;height:100vh;margin:0;">
@@ -111,7 +116,7 @@ class MainActivity : ComponentActivity() {
             </body>
             </html>
         """.trimIndent()
-        targetView.loadDataWithBaseURL(appUrl, offlineHtml, "text/html", "UTF-8", null)
+        webView.loadDataWithBaseURL(appUrl, offlineHtml, "text/html", "UTF-8", null)
     }
 
     private fun requestNotificationPermissionIfNeeded() {
