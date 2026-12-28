@@ -56,6 +56,75 @@
       background: #CBD5E1;
       border-radius: 9999px;
     }
+
+    /* ==================== BALANCED AMOUNT & TEXT OVERRIDES ==================== */
+    html, body {
+      font-size: 14px !important;
+      line-height: 1.4 !important;
+    }
+
+    /* Slight, clean text bump (not oversized) */
+    #homeView .text-xs,
+    #detailView .text-xs {
+      font-size: 13px !important;
+    }
+    #homeView .text-\[11px\],
+    #detailView .text-\[11px\] {
+      font-size: 12px !important;
+    }
+    #homeView .text-\[10px\],
+    #detailView .text-\[10px\] {
+      font-size: 11px !important;
+    }
+
+    /* Keep KPI top amounts readable, not huge */
+    #kpiOutstanding, #kpiMonthlyEmi {
+      font-size: 18px !important;
+      font-weight: 800 !important;
+    }
+    #detailOutstanding {
+      font-size: 17px !important;
+      font-weight: 800 !important;
+    }
+
+    /* Lender row amount: slightly smaller & centered vertically in its right column */
+    #lenderList > button > div:last-child {
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: center !important;
+      justify-content: center !important;
+      text-align: center !important;
+      min-width: 84px !important;
+    }
+    #lenderList > button > div:last-child > div:first-child {
+      font-size: 12.5px !important;
+      font-weight: 700 !important;
+    }
+
+    /* Individual loan card Remaining amount: slightly smaller & centered */
+    #detailActiveLoansList .grid-cols-3 > div:last-child {
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: center !important;
+      justify-content: center !important;
+      text-align: center !important;
+    }
+    #detailActiveLoansList .grid-cols-3 > div:last-child > span:last-child {
+      font-size: 12px !important;
+      font-weight: 700 !important;
+    }
+
+    /* Ledger PAY LOAN & LOAN AMT columns: centered vertically & horizontally */
+    #detailLedgerList button.grid-cols-12 > div:nth-child(2),
+    #detailLedgerList button.grid-cols-12 > div:nth-child(3) {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      text-align: center !important;
+      font-size: 12px !important;
+      font-weight: 700 !important;
+    }
+
     @media print {
       body * {
         visibility: hidden;
@@ -153,12 +222,15 @@
           </button>
         </form>
 
-        <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[10px] text-slate-500">
-          <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="11" width="18" height="11" rx="2"/>
-            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-          </svg>
-          <span class="truncate">Cloud synced with Firebase Firestore</span>
+        <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+          <span class="flex items-center gap-1 truncate">
+            <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="11" width="18" height="11" rx="2"/>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+            <span class="truncate">Firebase Firestore Sync</span>
+          </span>
+          <button type="button" id="offlineLocalBtn" class="text-[#0B4EA2] font-semibold hover:underline whitespace-nowrap shrink-0">Use Offline</button>
         </div>
       </div>
     </div>
@@ -415,8 +487,8 @@
 
         <div class="bg-white rounded-t-xl border border-b-0 border-slate-200/80 grid grid-cols-12 text-[10px] font-bold uppercase tracking-wider text-slate-500">
           <div class="col-span-6 px-2.5 py-1.5 whitespace-nowrap truncate">Entries</div>
-          <div class="col-span-3 px-1.5 py-1.5 text-right border-l border-slate-100 whitespace-nowrap truncate">Pay Loan</div>
-          <div class="col-span-3 px-1.5 py-1.5 text-right border-l border-slate-100 whitespace-nowrap truncate">Loan Amt</div>
+          <div class="col-span-3 px-1.5 py-1.5 text-center border-l border-slate-100 whitespace-nowrap truncate">Pay Loan</div>
+          <div class="col-span-3 px-1.5 py-1.5 text-center border-l border-slate-100 whitespace-nowrap truncate">Loan Amt</div>
         </div>
 
         <div id="detailLedgerList" class="space-y-1.5 pb-4"></div>
@@ -872,6 +944,8 @@
     </div>
   </div>
 
+  <input type="file" id="importBackupInput" accept=".json,application/json" class="hidden" />
+
   <div id="printArea" class="hidden"></div>
 
   <script>
@@ -883,7 +957,10 @@
       }
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
-          .then(function (reg) { reg.update().catch(function () {}); })
+          .then(function (reg) {
+            reg.update().catch(function () {});
+            if (reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" });
+          })
           .catch(function () {});
       }
 
@@ -1344,7 +1421,7 @@
         var displayName = acc.holderName || (currentUser && currentUser.name) || "Account";
         byId("homeAvatar").textContent = getInitials(displayName);
         byId("homeHolderName").textContent = displayName;
-        byId("homeSubtitle").textContent = cloudEnabled ? "Cloud Sync Active" : "Personal Loan Ledger";
+        byId("homeSubtitle").textContent = "Personal Loan Ledger";
 
         var totalOutstanding = 0, totalMonthlyEmi = 0, totalActive = 0, totalClosed = 0, totalLoan = 0, totalPaid = 0;
         state.lenders.forEach(function (l) {
@@ -1643,6 +1720,78 @@
 
       function exportLenderIcs(lender) { downloadIcsFile(lender.name.toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_emi_reminders.ics", buildIcsEventsForLoans(lender.name, lender.loans)); }
 
+      function exportJsonBackup() {
+        var payload = {
+          app: "Personal Loan & EMI Ledger",
+          version: "v7",
+          exportedAt: new Date().toISOString(),
+          data: state
+        };
+        var jsonStr = JSON.stringify(payload, null, 2);
+        var blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = "loan_ledger_backup_" + todayISO() + ".json";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast("JSON backup downloaded.");
+      }
+
+      function csvCell(val) {
+        var s = String(val == null ? "" : val).replace(/"/g, '""');
+        return '"' + s + '"';
+      }
+
+      function exportCsvBackup() {
+        var rows = [["Lender", "Type", "Date", "Time", "Amount (INR)", "Loan Label", "Note"]];
+        (state.lenders || []).forEach(function (l) {
+          var loanMap = {};
+          (l.loans || []).forEach(function (ln) { loanMap[ln.id] = ln.label || "Loan"; });
+          var entries = (l.entries || []).slice().sort(function (a, b) {
+            var da = (a.date || "") + "T" + (a.time || "00:00");
+            var db = (b.date || "") + "T" + (b.time || "00:00");
+            return da.localeCompare(db);
+          });
+          entries.forEach(function (ent) {
+            rows.push([
+              l.name || "",
+              ent.type === "loan" ? "Loan Amount" : "Payment",
+              ent.date || "",
+              ent.time || "",
+              ent.amount || 0,
+              (ent.loanId && loanMap[ent.loanId]) ? loanMap[ent.loanId] : "",
+              ent.note || ""
+            ]);
+          });
+        });
+        if (rows.length === 1) {
+          showToast("No entries to export.");
+          return;
+        }
+        var csvContent = rows.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n");
+        var blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = "loan_ledger_entries_" + todayISO() + ".csv";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast("CSV backup downloaded.");
+      }
+
+      function triggerImportBackup() {
+        var inp = byId("importBackupInput");
+        if (!inp) return;
+        inp.value = "";
+        inp.click();
+      }
+
+
       function openHomeAccountModal() {
         var acc = state.account || {};
         var nameVal = acc.holderName || (currentUser && currentUser.name) || "—", addrVal = acc.address || "—", ageVal = acc.age || "—", phoneVal = acc.phone || "—", emailVal = acc.email || (currentUser && currentUser.email) || "—";
@@ -1702,9 +1851,12 @@
             e.stopPropagation();
             openPopover(actionEl, [
               { label: "Account", action: openHomeAccountModal },
-              { label: "Sync Now (Cloud)", action: function () { syncStateToCloud(function () { showToast("Synced to Firestore."); }); } },
               { label: "Export .ics Reminders", action: exportAllIcsReminders },
+              { label: "CSV Report (Export)", action: exportCsvBackup },
               { label: "Print / PDF Report", action: function () { printSummaryReport(null); } },
+              { label: "Restore JSON (Upload)", action: triggerImportBackup },
+              { label: "Backup JSON (Download)", action: exportJsonBackup },
+              { label: "Sync Now (Cloud)", action: function () { syncStateToCloud(function () { showToast("Synced to Firestore."); }); } },
               { label: "Log Out", danger: true, action: function () {
                 if (authCloud) authCloud.signOut().catch(function () {});
                 showAuthScreen("", "Logged out.");
@@ -1828,24 +1980,29 @@
         if (!pwdVal || pwdVal.length < 6) { errBox.textContent = "Password must be at least 6 characters."; errBox.classList.remove("hidden"); return; }
         if (!authCloud) { errBox.textContent = "Firebase failed to load. Check your internet connection."; errBox.classList.remove("hidden"); return; }
 
+        setAuthBusy(true, authMode === "signup" ? "CREATING..." : "SIGNING IN...");
         if (authMode === "signup") {
-          if (!nameVal) { errBox.textContent = "Please enter your full name."; errBox.classList.remove("hidden"); return; }
+          if (!nameVal) { setAuthBusy(false); errBox.textContent = "Please enter your full name."; errBox.classList.remove("hidden"); return; }
           authCloud.createUserWithEmailAndPassword(emailVal, pwdVal).then(function (cred) {
             cred.user.updateProfile({ displayName: nameVal }).catch(function () {});
             errBox.classList.add("hidden");
+            setAuthBusy(false);
             onSignedInUser(cred.user, nameVal);
             showToast("Welcome, " + nameVal);
           }).catch(function (err) {
-            errBox.textContent = err.message || "Could not create account.";
+            setAuthBusy(false);
+            errBox.textContent = (err && err.message) || "Could not create account.";
             errBox.classList.remove("hidden");
           });
         } else {
           authCloud.signInWithEmailAndPassword(emailVal, pwdVal).then(function (cred) {
             errBox.classList.add("hidden");
+            setAuthBusy(false);
             onSignedInUser(cred.user, "");
             showToast("Welcome back!");
           }).catch(function (err) {
-            errBox.textContent = err.message || "Invalid email or password.";
+            setAuthBusy(false);
+            errBox.textContent = (err && err.message) || "Invalid email or password.";
             errBox.classList.remove("hidden");
           });
         }
@@ -1923,6 +2080,23 @@
         recalculateLenderLoansFromEntries(lender); saveUserState(); byId("editEntryModal").classList.add("hidden"); openEntryDetails(entry.id); renderHome(); showToast("Entry updated.");
       });
 
+      var offlineBtn = byId("offlineLocalBtn");
+      if (offlineBtn) {
+        offlineBtn.addEventListener("click", function () {
+          var emailVal = (byId("authEmailInput").value || "local@loanledger.app").trim().toLowerCase();
+          var nameVal = (byId("authNameInput").value || emailVal.split("@")[0] || "Local User").trim();
+          currentUser = { id: "local_" + btoa(emailVal).replace(/[^a-zA-Z0-9]/g, "").slice(0, 12), email: emailVal, name: nameVal };
+          state = loadLocalState(currentUser);
+          if (!state.account.holderName) state.account.holderName = nameVal;
+          if (!state.account.email) state.account.email = emailVal;
+          byId("authView").classList.add("hidden");
+          byId("appShell").classList.remove("hidden");
+          showView("homeView");
+          renderHome();
+          showToast("Offline local mode active.");
+        });
+      }
+
       byId("confirmOkBtn").addEventListener("click", function () { var cb = pendingConfirmCallback; closeConfirm(); if (typeof cb === "function") cb(); });
 
       byId("searchInput").addEventListener("input", function (e) { searchQuery = e.target.value || ""; renderHome(); });
@@ -1931,14 +2105,65 @@
       byId("loanTenureInput").addEventListener("input", function () { var amt = Number(byId("loanAmountInput").value) || 0, tenure = parseInt(byId("loanTenureInput").value, 10) || 0; if (amt > 0 && tenure > 0) byId("loanMonthlyEmiInput").value = String(Math.ceil(amt / tenure)); rebuildMonthlyDueDatesList([]); });
       byId("firstDueDateInput").addEventListener("change", function () { rebuildMonthlyDueDatesList([]); });
 
+      var importBackupInp = byId("importBackupInput");
+      if (importBackupInp) {
+        importBackupInp.addEventListener("change", function (e) {
+          var file = e.target.files && e.target.files[0];
+          if (!file) return;
+          var reader = new FileReader();
+          reader.onload = function (ev) {
+            try {
+              var parsed = JSON.parse(String(ev.target.result || ""));
+              var rawData = (parsed && parsed.data && typeof parsed.data === "object") ? parsed.data : parsed;
+              if (!rawData || !Array.isArray(rawData.lenders)) {
+                showToast("Invalid backup JSON file.");
+                return;
+              }
+              openConfirm("Restore Backup", "Replace current data with this backup (" + rawData.lenders.length + " accounts)?", function () {
+                state = normalizeState(rawData, currentUser);
+                saveUserState(function () {
+                  renderHome();
+                  showToast("Backup restored & synced.");
+                });
+              });
+            } catch (err) {
+              showToast("Could not read JSON backup.");
+            }
+          };
+          reader.readAsText(file);
+        });
+      }
+
+
+      var authResolved = false;
+      function setAuthBusy(busy, label) {
+        var btn = byId("authSubmitBtn");
+        if (!btn) return;
+        btn.disabled = !!busy;
+        btn.style.opacity = busy ? "0.7" : "1";
+        if (label) btn.textContent = label;
+        else btn.textContent = authMode === "signup" ? "CREATE ACCOUNT" : "SIGN IN";
+      }
+
       if (cloudEnabled && authCloud) {
         authCloud.onAuthStateChanged(function (fbUser) {
-          if (fbUser && !currentUser) {
+          authResolved = true;
+          setAuthBusy(false);
+          if (fbUser && (!currentUser || currentUser.id !== fbUser.uid)) {
             onSignedInUser(fbUser, "");
-          } else if (!fbUser && !currentUser) {
+          } else if (!fbUser) {
             showAuthScreen("", "");
           }
+        }, function () {
+          authResolved = true;
+          setAuthBusy(false);
+          showAuthScreen("Auth connection issue. You can still retry sign in.", "");
         });
+        setTimeout(function () {
+          if (!authResolved && !currentUser) {
+            showAuthScreen("", "");
+          }
+        }, 2500);
       } else {
         showAuthScreen("", "");
       }
