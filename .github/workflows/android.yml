@@ -69,6 +69,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Loan-Tracker-v5.0-release-apk
+          name: Loan-Tracker-v5.5-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: ignore
