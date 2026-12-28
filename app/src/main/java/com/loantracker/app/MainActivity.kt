@@ -15,6 +15,7 @@ import androidx.activity.OnBackPressedCallback
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private val appUrl = "https://rohan07-king.github.io/loan-ledger/"
+    private var isShowingOfflineError = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,11 +43,8 @@ class MainActivity : ComponentActivity() {
                         error: WebResourceError?
                     ) {
                         if (request?.isForMainFrame == true) {
+                            isShowingOfflineError = true
                             view?.settings?.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
-                                            override fun onPageFinished(view: WebView?, url: String?) {
-                    super.onPageFinished(view, url)
-                    view?.settings?.cacheMode = WebSettings.LOAD_DEFAULT
-                }
                             val offlineHtml = """
                                 <html>
                                 <body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#121212;color:#ffffff;text-align:center;padding:24px;">
@@ -59,6 +57,16 @@ class MainActivity : ComponentActivity() {
                                 </html>
                             """.trimIndent()
                             view?.loadDataWithBaseURL(appUrl, offlineHtml, "text/html", "UTF-8", null)
+                        }
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        if (url != null && url.startsWith(appUrl) && !isShowingOfflineError) {
+                            view?.settings?.cacheMode = WebSettings.LOAD_DEFAULT
+                        }
+                        if (url == appUrl) {
+                            isShowingOfflineError = false
                         }
                     }
                 }
@@ -82,7 +90,8 @@ class MainActivity : ComponentActivity() {
             finish()
         }
     }
-        override fun onPause() {
+
+    override fun onPause() {
         super.onPause()
         try {
             CookieManager.getInstance().flush()
