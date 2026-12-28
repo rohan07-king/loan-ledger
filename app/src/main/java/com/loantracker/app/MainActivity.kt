@@ -43,6 +43,10 @@ class MainActivity : ComponentActivity() {
                     ) {
                         if (request?.isForMainFrame == true) {
                             view?.settings?.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+                                            override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    view?.settings?.cacheMode = WebSettings.LOAD_DEFAULT
+                }
                             val offlineHtml = """
                                 <html>
                                 <body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#121212;color:#ffffff;text-align:center;padding:24px;">
