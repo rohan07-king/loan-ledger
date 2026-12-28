@@ -35,7 +35,7 @@ jobs:
           export ANDROID_HOME=/usr/local/lib/android/sdk
           mkdir -p "$ANDROID_HOME/licenses"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-34" >/dev/null 2>&1 || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-34" "build-tools;34.0.0" >/dev/null 2>&1 || true
 
       - name: Decode Release Keystore
         env:
@@ -65,10 +65,17 @@ jobs:
             gradle assembleRelease --no-daemon --stacktrace
           fi
 
+      - name: Rename Release APK
+        run: |
+          for f in app/build/outputs/apk/release/*.apk; do
+            [ -f "$f" ] || continue
+            mv "$f" "app/build/outputs/apk/release/Loan-Tracker-v5.5.apk"
+          done
+
       - name: Upload Signed Release APK
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Loan-Tracker-v5.5-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/release/Loan-Tracker-v5.5.apk
           if-no-files-found: ignore
