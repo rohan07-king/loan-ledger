@@ -1,4 +1,4 @@
-const CACHE_NAME = "loan-ledger-v8";
+const CACHE_NAME = "loan-ledger-v5.0";
 const ASSETS = [
   "./",
   "./index.html",
@@ -22,13 +22,24 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  if (event.request.url.startsWith("chrome-extension://")) return;
+
+  const isNavigation = event.request.mode === "navigate";
   event.respondWith(
     fetch(event.request)
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+        if (res && res.status === 200 && res.type === "basic") {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+        }
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() =>
+        caches.match(event.request).then((cached) => {
+          if (cached) return cached;
+          if (isNavigation) return caches.match("./index.html");
+          return Response.error();
+        })
+      )
   );
 });

@@ -167,7 +167,7 @@
         <p class="text-[10px] text-blue-100 mt-0.5 truncate">Official personal loan &amp; repayment tracker</p>
       </div>
 
-      <div class="p-3.5">
+      <div id="authFormPanel" class="p-3.5">
         <div class="grid grid-cols-2 bg-slate-100 p-0.5 rounded-lg mb-2.5">
           <button type="button" id="authTabSignIn" data-action="auth-mode-signin"
             class="py-1.5 text-xs font-semibold rounded-md bg-white text-[#0B4EA2] shadow-xs transition whitespace-nowrap">
@@ -216,6 +216,13 @@
             </div>
           </div>
 
+          <div class="flex justify-end -mt-1">
+            <button type="button" id="forgotPwdBtn" data-action="forgot-password"
+              class="text-[11px] font-semibold text-[#0B4EA2] hover:underline whitespace-nowrap">
+              Forgot password?
+            </button>
+          </div>
+
           <button type="submit" id="authSubmitBtn"
             class="w-full py-2 rounded-lg bg-[#0B4EA2] hover:bg-[#083A7A] text-white font-semibold text-xs tracking-wide shadow-xs transition active:scale-[0.99] whitespace-nowrap">
             SIGN IN
@@ -232,6 +239,39 @@
           </span>
           <button type="button" id="offlineLocalBtn" class="text-[#0B4EA2] font-semibold hover:underline whitespace-nowrap shrink-0">Use Offline</button>
         </div>
+        <div class="mt-2 text-center text-[10px] font-medium text-slate-400">
+          Version 5.0
+        </div>
+      <!-- Email Verification Pending View -->
+      <div id="verifyEmailPanel" class="hidden p-4 space-y-3 text-center">
+        <div class="w-12 h-12 mx-auto rounded-full bg-blue-50 text-[#0B4EA2] flex items-center justify-center">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="20" height="16" x="2" y="4" rx="2"/>
+            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+          </svg>
+        </div>
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Verify Your Email</h2>
+          <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">
+            We sent a verification link to <strong id="verifyEmailAddress" class="text-slate-900">your email</strong>. Please check your inbox (and spam folder) and click the link to activate your account.
+          </p>
+        </div>
+        <div id="verifyStatusMsg" class="hidden px-3 py-1.5 rounded-lg text-[11px] font-medium"></div>
+        <div class="space-y-2 pt-1">
+          <button type="button" id="checkVerifiedBtn" data-action="check-email-verified"
+            class="w-full py-2 rounded-lg bg-[#0B4EA2] hover:bg-[#083A7A] text-white font-bold text-xs tracking-wide transition">
+            I'VE VERIFIED — SIGN IN
+          </button>
+          <button type="button" id="resendVerifyBtn" data-action="resend-verification"
+            class="w-full py-2 rounded-lg border border-[#0B4EA2] text-[#0B4EA2] hover:bg-blue-50 font-semibold text-xs transition">
+            Resend Verification Email
+          </button>
+          <button type="button" id="backToSignInBtn" data-action="back-to-signin"
+            class="w-full py-1.5 text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition">
+            ← Back to Sign In
+          </button>
+        </div>
+      </div>
       </div>
     </div>
   </section>
@@ -552,6 +592,10 @@
             <div class="text-[9px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Note</div>
             <div id="edNoteText" class="text-xs text-slate-700 break-words"></div>
           </div>
+          <div id="edAttachmentsRow" class="px-3 py-2 border-b border-slate-100 hidden">
+            <div class="text-[9px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Attached Bills / NOC / Documents</div>
+            <div id="edAttachmentsList" class="grid grid-cols-2 gap-1.5"></div>
+          </div>
 
           <div class="p-2.5 grid grid-cols-2 gap-2">
             <button type="button" id="edEditBtn" data-action="edit-entry"
@@ -607,6 +651,9 @@
           <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Email</div>
           <div id="roAccEmail" class="text-xs font-semibold text-slate-800 mt-0.5 truncate">—</div>
         </div>
+        <div class="pt-1 text-center text-[10px] font-medium text-slate-400">
+          Loan Tracker • Version 5.0
+        </div>
       </div>
     </div>
   </div>
@@ -646,9 +693,12 @@
           <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Email</div>
           <div id="accDetailEmail" class="text-xs font-semibold text-slate-800 mt-0.5 truncate">—</div>
         </div>
-        <div class="pt-1.5 flex items-center justify-end gap-2">
-          <button type="button" data-close-modal="accountModal" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition whitespace-nowrap">Close</button>
-          <button type="button" id="enterAccountEditBtn" data-action="enter-account-edit" class="px-3.5 py-1.5 rounded-lg bg-[#0B4EA2] text-white text-xs font-bold hover:bg-[#083A7A] transition whitespace-nowrap">Edit</button>
+        <div class="pt-1.5 flex items-center justify-between gap-2">
+          <button type="button" id="accResetPwdBtn" data-action="account-reset-password" class="px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 text-[#C62828] text-[11px] font-semibold hover:bg-red-100 transition whitespace-nowrap">Reset Password</button>
+          <div class="flex items-center gap-2">
+            <button type="button" data-close-modal="accountModal" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition whitespace-nowrap">Close</button>
+            <button type="button" id="enterAccountEditBtn" data-action="enter-account-edit" class="px-3.5 py-1.5 rounded-lg bg-[#0B4EA2] text-white text-xs font-bold hover:bg-[#083A7A] transition whitespace-nowrap">Edit</button>
+          </div>
         </div>
       </div>
 
@@ -797,6 +847,19 @@
 
         <div class="grid grid-cols-2 gap-2">
           <div>
+            <label for="loanEntryDateInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Entry Date *</label>
+            <input id="loanEntryDateInput" type="date"
+              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2]" />
+          </div>
+          <div>
+            <label for="loanEntryTimeInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Entry Time *</label>
+            <input id="loanEntryTimeInput" type="time"
+              class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2]" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
             <label for="loanTenureInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Tenure (Months) *</label>
             <input id="loanTenureInput" type="number" min="1" max="120" step="1" inputmode="numeric"
               class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2] tabular-nums" />
@@ -826,6 +889,24 @@
           <label for="loanLabelInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Note / Label</label>
           <input id="loanLabelInput" type="text" autocomplete="off"
             class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2]" />
+        </div>
+
+        <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-2 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-semibold text-slate-700 flex items-center gap-1"><svg class="w-3.5 h-3.5 text-slate-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg><span>Attach bills / NOC / PDF (max 4)</span></span>
+            <span id="loanAttachCount" class="text-[10px] font-semibold text-[#0B4EA2]">0/4</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" data-attach-target="loan" data-attach-kind="image"
+              class="flex-1 py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 flex items-center justify-center gap-1 transition">
+              <svg class="w-4 h-4 text-[#0B4EA2] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg><span>Add photo</span>
+            </button>
+            <button type="button" data-attach-target="loan" data-attach-kind="pdf"
+              class="flex-1 py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 flex items-center justify-center gap-1 transition">
+              <svg class="w-4 h-4 text-[#C62828] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M10 13H8v4"/><path d="M8 15h1.5"/><path d="M14 13v4"/><path d="M14 13h1a1.5 1.5 0 0 1 0 3h-1"/></svg><span>Add PDF</span>
+            </button>
+          </div>
+          <div id="loanAttachPreview" class="flex flex-wrap gap-1.5"></div>
         </div>
 
         <div class="pt-1 flex items-center justify-end gap-2">
@@ -882,6 +963,23 @@
             <label for="customPayNoteInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Note</label>
             <input id="customPayNoteInput" type="text" autocomplete="off"
               class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#0B4EA2]" />
+          </div>
+          <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-2 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-semibold text-slate-700 flex items-center gap-1"><svg class="w-3.5 h-3.5 text-slate-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg><span>Attach bills / NOC / PDF (max 4)</span></span>
+              <span id="payAttachCount" class="text-[10px] font-semibold text-[#C62828]">0/4</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-attach-target="pay" data-attach-kind="image"
+                class="flex-1 py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 flex items-center justify-center gap-1 transition">
+                <svg class="w-4 h-4 text-[#0B4EA2] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg><span>Add photo</span>
+              </button>
+              <button type="button" data-attach-target="pay" data-attach-kind="pdf"
+                class="flex-1 py-1.5 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 flex items-center justify-center gap-1 transition">
+                <svg class="w-4 h-4 text-[#C62828] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M10 13H8v4"/><path d="M8 15h1.5"/><path d="M14 13v4"/><path d="M14 13h1a1.5 1.5 0 0 1 0 3h-1"/></svg><span>Add PDF</span>
+              </button>
+            </div>
+            <div id="payAttachPreview" class="flex flex-wrap gap-1.5"></div>
           </div>
           <button type="submit"
             class="w-full py-2 rounded-lg bg-[#C62828] hover:bg-[#A61B1B] text-white font-bold text-xs tracking-wide transition whitespace-nowrap">
@@ -945,6 +1043,22 @@
   </div>
 
   <input type="file" id="importBackupInput" accept=".json,application/json" class="hidden" />
+  <input type="file" id="attachPhotoInput" accept="image/*" multiple class="hidden" />
+  <input type="file" id="attachPdfInput" accept="application/pdf,.pdf" multiple class="hidden" />
+
+  <!-- Attachment Viewer Modal -->
+  <div id="attachmentViewerModal" class="fixed inset-0 z-[115] hidden bg-slate-950/75 backdrop-blur-[2px] flex items-center justify-center p-3">
+    <div class="w-full max-w-md bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-200 max-h-[90vh] flex flex-col">
+      <div class="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+        <div id="avTitle" class="text-xs font-bold text-slate-900 truncate">Attachment</div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <a id="avDownloadLink" href="#" download="attachment" class="px-2.5 py-1 rounded-md bg-[#0B4EA2] text-white text-[10px] font-bold hover:bg-[#083A7A]">Download</a>
+          <button type="button" data-close-modal="attachmentViewerModal" class="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 text-base font-semibold">×</button>
+        </div>
+      </div>
+      <div id="avBody" class="p-2 overflow-auto flex items-center justify-center bg-slate-50 min-h-[200px] max-h-[75vh]"></div>
+    </div>
+  </div>
 
   <div id="printArea" class="hidden"></div>
 
@@ -1004,6 +1118,9 @@
       var editingEntryId = null;
       var closedLoansExpanded = false;
       var expandedSchedules = {};
+      var pendingLoanAttachments = [];
+      var pendingPayAttachments = [];
+      var currentAttachTarget = "pay";
       var pendingConfirmCallback = null;
       var toastTimer = null;
 
@@ -1120,26 +1237,94 @@
         else { errBox.textContent = ""; errBox.classList.add("hidden"); }
       }
 
+      function showVerifyPanel(email, msg, isError) {
+        var fp = byId("authFormPanel"), vp = byId("verifyEmailPanel");
+        if (fp) fp.classList.add("hidden");
+        if (vp) vp.classList.remove("hidden");
+        var em = byId("verifyEmailAddress");
+        if (em) em.textContent = email || "your email";
+        var st = byId("verifyStatusMsg");
+        if (st) {
+          if (msg) {
+            st.textContent = msg;
+            st.className = "px-3 py-1.5 rounded-lg text-[11px] font-medium " + (isError ? "bg-red-50 border border-red-200 text-red-700" : "bg-emerald-50 border border-emerald-200 text-emerald-700");
+            st.classList.remove("hidden");
+          } else {
+            st.classList.add("hidden");
+          }
+        }
+        byId("appShell").classList.add("hidden");
+        byId("authView").classList.remove("hidden");
+      }
+
+      function showAuthFormPanel() {
+        var fp = byId("authFormPanel"), vp = byId("verifyEmailPanel");
+        if (vp) vp.classList.add("hidden");
+        if (fp) fp.classList.remove("hidden");
+      }
+
+      function sendResetEmailFor(emailVal, onDone) {
+        if (!emailVal || emailVal.indexOf("@") === -1) {
+          onDone && onDone("Please enter a valid email address first.", true);
+          return;
+        }
+        if (!authCloud) {
+          onDone && onDone("Firebase not available. Check your internet connection.", true);
+          return;
+        }
+        authCloud.sendPasswordResetEmail(emailVal).then(function () {
+          onDone && onDone("Password reset link sent to " + emailVal + ". Check inbox & spam folder.", false);
+        }).catch(function (err) {
+          onDone && onDone((err && err.message) || "Could not send password reset email.", true);
+        });
+      }
+
       function setAuthMode(mode) {
         authMode = mode === "signup" ? "signup" : "signin";
         var isSignup = authMode === "signup";
         byId("authTabSignIn").className = "py-1.5 text-xs font-semibold rounded-md transition whitespace-nowrap " + (!isSignup ? "bg-white text-[#0B4EA2] shadow-xs" : "text-slate-600");
         byId("authTabSignUp").className = "py-1.5 text-xs font-semibold rounded-md transition whitespace-nowrap " + (isSignup ? "bg-white text-[#0B4EA2] shadow-xs" : "text-slate-600");
         byId("authNameWrap").classList.toggle("hidden", !isSignup);
+        var fpBtn = byId("forgotPwdBtn");
+        if (fpBtn) fpBtn.parentElement.classList.toggle("hidden", isSignup);
         byId("authSubmitBtn").textContent = isSignup ? "CREATE ACCOUNT" : "SIGN IN";
         byId("authErrorBox").classList.add("hidden");
       }
 
-      function showView(viewName) {
+      var currentViewName = "homeView";
+      var isPopStateNavigating = false;
+
+      function pushAppHistory(stateObj) {
+        try {
+          if (window.history && window.history.pushState) {
+            window.history.pushState(stateObj, "", window.location.href);
+          }
+        } catch (e) {}
+      }
+
+      function getOpenModalId() {
+        var modalIds = ["attachmentViewerModal", "confirmModal", "editEntryModal", "payEmiModal", "addLoanModal", "lenderAccountModal", "readOnlyLenderModal", "accountModal", "readOnlyAccountModal"];
+        for (var i = 0; i < modalIds.length; i++) {
+          var el = byId(modalIds[i]);
+          if (el && !el.classList.contains("hidden")) return modalIds[i];
+        }
+        return null;
+      }
+
+      function showView(viewName, skipHistory) {
+        currentViewName = viewName;
         ["homeView", "pickerView", "accountFormView", "detailView", "entryDetailsView"].forEach(function (id) {
           var el = byId(id);
           if (el) el.classList.toggle("hidden", id !== viewName);
         });
         window.scrollTo({ top: 0, behavior: "instant" });
+        if (!skipHistory && !isPopStateNavigating && viewName !== "none" && viewName !== "homeView") {
+          pushAppHistory({ appNav: true, view: viewName, lenderId: activeLenderId, entryId: activeEntryId });
+        }
       }
 
       function closeAllModals() {
-        ["readOnlyAccountModal", "accountModal", "readOnlyLenderModal", "lenderAccountModal", "addLoanModal", "payEmiModal", "editEntryModal", "confirmModal"].forEach(function (id) {
+        ["readOnlyAccountModal", "accountModal", "readOnlyLenderModal", "lenderAccountModal", "addLoanModal", "payEmiModal", "editEntryModal", "confirmModal", "attachmentViewerModal"].forEach(function (id) {
           var el = byId(id);
           if (el) el.classList.add("hidden");
         });
@@ -1158,7 +1343,7 @@
         byId("searchInput").value = ""; byId("pickerSearchInput").value = "";
         byId("lenderList").innerHTML = ""; byId("detailActiveLoansList").innerHTML = "";
         byId("detailClosedLoansList").innerHTML = ""; byId("detailLedgerList").innerHTML = "";
-        closePopover(); closeAllModals(); showView("none"); setAuthMode("signin"); resetAuthForm(errorMsg || "");
+        closePopover(); closeAllModals(); showView("none"); showAuthFormPanel(); setAuthMode("signin"); resetAuthForm(errorMsg || "");
         byId("appShell").classList.add("hidden"); byId("authView").classList.remove("hidden");
         if (toastMsg) showToast(toastMsg);
       }
@@ -1201,6 +1386,7 @@
                   time: e.time || nowTimeHHMM(),
                   note: String(e.note || ""),
                   loanId: e.loanId || null,
+                  attachments: Array.isArray(e.attachments) ? e.attachments.slice(0, 4) : [],
                   createdAt: Number(e.createdAt || Date.now())
                 };
               }) : [];
@@ -1573,7 +1759,7 @@
           var rows = grp.items.map(function (ent) {
             var isLoan = ent.type === "loan";
             return '<button type="button" data-entry-id="' + escapeHtml(ent.id) + '" class="w-full grid grid-cols-12 text-left bg-white hover:bg-slate-50 border-t border-slate-100 transition">' +
-              '<div class="col-span-6 px-2.5 py-1.5 min-w-0"><div class="text-[10px] font-semibold text-slate-800 truncate tabular-nums">' + formatShortDate(ent.date) + ' • ' + formatTime12h(ent.time) + '</div>' + (ent.note ? '<div class="text-[9px] text-slate-500 truncate mt-0.5">' + escapeHtml(ent.note) + '</div>' : '') + '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 tabular-nums whitespace-nowrap">Bal. ' + formatINR(balMap[ent.id] || 0) + '</span></div>' +
+              '<div class="col-span-6 px-2.5 py-1.5 min-w-0"><div class="text-[10px] font-semibold text-slate-800 truncate tabular-nums">' + formatShortDate(ent.date) + ' • ' + formatTime12h(ent.time) + '</div>' + (ent.note ? '<div class="text-[9px] text-slate-500 truncate mt-0.5">' + escapeHtml(ent.note) + '</div>' : '') + '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 tabular-nums whitespace-nowrap">Bal. ' + formatINR(balMap[ent.id] || 0) + '</span>' + ((ent.attachments && ent.attachments.length) ? ' <span class="inline-flex items-center gap-0.5 text-[9px] text-slate-500"><svg class="w-3 h-3 inline-block -mt-0.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>' + ent.attachments.length + '</span>' : '') + '</div>' +
               '<div class="col-span-3 px-1.5 py-1.5 text-right border-l border-slate-100 whitespace-nowrap truncate ' + (!isLoan ? 'bg-red-50/40 text-[#C62828] font-bold text-[10px] tabular-nums' : '') + '">' + (!isLoan ? formatINR(ent.amount) : '') + '</div>' +
               '<div class="col-span-3 px-1.5 py-1.5 text-right border-l border-slate-100 whitespace-nowrap truncate ' + (isLoan ? 'bg-emerald-50/40 text-[#15803D] font-bold text-[10px] tabular-nums' : '') + '">' + (isLoan ? formatINR(ent.amount) : '') + '</div></button>';
           }).join("");
@@ -1604,6 +1790,20 @@
         var linked = entry.loanId ? lender.loans.find(function (ln) { return ln.id === entry.loanId; }) : null;
         byId("edLoanLabel").textContent = linked ? linked.label : (isLoan ? "New Loan Tranche" : "General / FIFO");
         if (entry.note) { byId("edNoteRow").classList.remove("hidden"); byId("edNoteText").textContent = entry.note; } else { byId("edNoteRow").classList.add("hidden"); }
+        var atts = Array.isArray(entry.attachments) ? entry.attachments : [];
+        var attRow = byId("edAttachmentsRow"), attList = byId("edAttachmentsList");
+        if (atts.length) {
+          attRow.classList.remove("hidden");
+          attList.innerHTML = atts.map(function (att, idx) {
+            var isPdf = att.type === "application/pdf" || (att.name && att.name.toLowerCase().endsWith(".pdf"));
+            return '<button type="button" data-view-att="' + idx + '" class="flex items-center gap-1.5 p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 text-left transition">' +
+              (isPdf ? '<svg class="w-5 h-5 text-[#C62828] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>' : '<img src="' + att.dataUrl + '" class="w-8 h-8 rounded object-cover shrink-0" />') +
+              '<span class="text-[10px] font-semibold text-slate-700 truncate">' + escapeHtml(att.name || "File") + '</span></button>';
+          }).join("");
+        } else {
+          attRow.classList.add("hidden");
+          attList.innerHTML = "";
+        }
         showView("entryDetailsView");
       }
 
@@ -1637,12 +1837,76 @@
         container.innerHTML = html;
       }
 
+
+      function renderAttachmentPreviews(target) {
+        var list = target === "loan" ? pendingLoanAttachments : pendingPayAttachments;
+        var countEl = byId(target === "loan" ? "loanAttachCount" : "payAttachCount");
+        var prevEl = byId(target === "loan" ? "loanAttachPreview" : "payAttachPreview");
+        if (countEl) countEl.textContent = list.length + "/4";
+        if (!prevEl) return;
+        prevEl.innerHTML = list.map(function (att, idx) {
+          var isPdf = att.type === "application/pdf" || (att.name && att.name.toLowerCase().endsWith(".pdf"));
+          var thumb = isPdf
+            ? '<svg class="w-3.5 h-3.5 text-[#C62828] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>'
+            : '<img src="' + att.dataUrl + '" class="w-4 h-4 rounded object-cover shrink-0" />';
+          return '<div class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-medium text-slate-700 max-w-full">' +
+            thumb + '<span class="truncate max-w-[110px]">' + escapeHtml(att.name || "File") + '</span>' +
+            '<button type="button" data-remove-attach="' + target + ':' + idx + '" class="text-slate-400 hover:text-[#C62828] font-bold ml-0.5">×</button></div>';
+        }).join("");
+      }
+
+      function handleAttachmentFiles(fileList, target) {
+        var list = target === "loan" ? pendingLoanAttachments : pendingPayAttachments;
+        var files = Array.prototype.slice.call(fileList || []);
+        if (!files.length) return;
+        var slots = 4 - list.length;
+        if (slots <= 0) { showToast("Maximum 4 attachments allowed."); return; }
+        files.slice(0, slots).forEach(function (file) {
+          if (file.size > 1024 * 1024 * 2) {
+            showToast(file.name + " is too large (max 2MB).");
+            return;
+          }
+          var reader = new FileReader();
+          reader.onload = function (ev) {
+            if (list.length >= 4) return;
+            list.push({
+              name: file.name || "Document",
+              type: file.type || "application/octet-stream",
+              size: file.size || 0,
+              dataUrl: String(ev.target.result || "")
+            });
+            renderAttachmentPreviews(target);
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function openAttachmentViewer(att) {
+        if (!att || !att.dataUrl) return;
+        var isPdf = att.type === "application/pdf" || (att.name && att.name.toLowerCase().endsWith(".pdf"));
+        byId("avTitle").textContent = att.name || "Attachment";
+        var dl = byId("avDownloadLink");
+        dl.href = att.dataUrl;
+        dl.download = att.name || (isPdf ? "document.pdf" : "bill.png");
+        var body = byId("avBody");
+        if (isPdf) {
+          body.innerHTML = '<div class="p-6 text-center space-y-2"><svg class="w-10 h-10 mx-auto text-[#C62828]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg><div class="text-xs font-semibold text-slate-700">' + escapeHtml(att.name || "PDF Document") + '</div><div class="text-[10px] text-slate-500">Tap Download to view/save this PDF.</div></div>';
+        } else {
+          body.innerHTML = '<img src="' + att.dataUrl + '" class="max-w-full max-h-[70vh] rounded-lg object-contain" />';
+        }
+        byId("attachmentViewerModal").classList.remove("hidden");
+      }
+
       function openAddLoanModal() {
         var lender = getActiveLender(); if (!lender) return;
         byId("addLoanError").classList.add("hidden");
         byId("loanAmountInput").value = ""; byId("loanTenureInput").value = ""; byId("loanMonthlyEmiInput").value = "";
+        byId("loanEntryDateInput").value = todayISO();
+        byId("loanEntryTimeInput").value = nowTimeHHMM();
         byId("firstDueDateInput").value = addMonthsToISO(todayISO(), 1);
         byId("loanLabelInput").value = lender.name + " Loan " + (lender.loans.length + 1);
+        pendingLoanAttachments = [];
+        renderAttachmentPreviews("loan");
         rebuildMonthlyDueDatesList([]);
         byId("addLoanModal").classList.remove("hidden");
       }
@@ -1652,6 +1916,8 @@
         byId("payEmiError").classList.add("hidden");
         byId("payEntryDateInput").value = todayISO(); byId("payEntryTimeInput").value = nowTimeHHMM();
         byId("customPayAmountInput").value = ""; byId("customPayNoteInput").value = "";
+        pendingPayAttachments = [];
+        renderAttachmentPreviews("pay");
         var activeLoans = lender.loans.filter(function (ln) { return !isLoanClosed(ln); });
         var quickEl = byId("quickPayEmiList");
         if (!activeLoans.length) {
@@ -1723,7 +1989,7 @@
       function exportJsonBackup() {
         var payload = {
           app: "Personal Loan & EMI Ledger",
-          version: "v7",
+          version: "5.0",
           exportedAt: new Date().toISOString(),
           data: state
         };
@@ -1832,6 +2098,62 @@
         var actionEl = target.closest("[data-action]");
         if (actionEl) {
           var act = actionEl.getAttribute("data-action");
+          if (act === "forgot-password") {
+            var emailForReset = byId("authEmailInput").value.trim().toLowerCase();
+            var errBoxFP = byId("authErrorBox");
+            if (!emailForReset || emailForReset.indexOf("@") === -1) {
+              errBoxFP.textContent = "Enter your email address above, then tap Forgot password.";
+              errBoxFP.className = "mb-2 px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-medium";
+              errBoxFP.classList.remove("hidden");
+              byId("authEmailInput").focus();
+              return;
+            }
+            sendResetEmailFor(emailForReset, function (msg, isErr) {
+              errBoxFP.textContent = msg;
+              errBoxFP.className = "mb-2 px-3 py-1.5 rounded-lg text-[11px] font-medium " + (isErr ? "bg-red-50 border border-red-200 text-red-700" : "bg-emerald-50 border border-emerald-200 text-emerald-700");
+              errBoxFP.classList.remove("hidden");
+            });
+            return;
+          }
+          if (act === "resend-verification") {
+            var uResend = authCloud && authCloud.currentUser;
+            if (!uResend) { showAuthScreen("Please sign in again to resend verification email.", ""); return; }
+            uResend.sendEmailVerification().then(function () {
+              showVerifyPanel(uResend.email, "Verification email resent! Please check your inbox & spam folder.", false);
+            }).catch(function (err) {
+              showVerifyPanel(uResend.email, (err && err.message) || "Could not resend email. Try again in a moment.", true);
+            });
+            return;
+          }
+          if (act === "check-email-verified") {
+            var uCheck = authCloud && authCloud.currentUser;
+            if (!uCheck) { showAuthScreen("Please sign in with your email and password.", ""); return; }
+            uCheck.reload().then(function () {
+              if (uCheck.emailVerified) {
+                showAuthFormPanel();
+                onSignedInUser(uCheck, "");
+                showToast("Email verified! Welcome.");
+              } else {
+                showVerifyPanel(uCheck.email, "Email is not verified yet. Please click the link in your email first.", true);
+              }
+            }).catch(function (err) {
+              showVerifyPanel(uCheck.email, (err && err.message) || "Could not check verification status.", true);
+            });
+            return;
+          }
+          if (act === "back-to-signin") {
+            if (authCloud && authCloud.currentUser) authCloud.signOut().catch(function () {});
+            showAuthScreen("", "");
+            return;
+          }
+          if (act === "account-reset-password") {
+            var accEmail = (state.account && state.account.email) || (currentUser && currentUser.email) || "";
+            if (!accEmail) { showToast("No email linked to this account."); return; }
+            sendResetEmailFor(accEmail, function (msg) {
+              showToast(msg);
+            });
+            return;
+          }
           if (act === "auth-mode-signin") { setAuthMode("signin"); return; }
           if (act === "auth-mode-signup") { setAuthMode("signup"); return; }
           if (act === "enter-account-edit") { setAccountEditMode(true); return; }
@@ -1919,6 +2241,30 @@
           }
         }
 
+        var attachBtn = target.closest("[data-attach-target]");
+        if (attachBtn) {
+          currentAttachTarget = attachBtn.getAttribute("data-attach-target") || "pay";
+          var kind = attachBtn.getAttribute("data-attach-kind");
+          var inp = byId(kind === "pdf" ? "attachPdfInput" : "attachPhotoInput");
+          if (inp) { inp.value = ""; inp.click(); }
+          return;
+        }
+        var rmAttachBtn = target.closest("[data-remove-attach]");
+        if (rmAttachBtn) {
+          var parts = rmAttachBtn.getAttribute("data-remove-attach").split(":");
+          var t = parts[0], idx = parseInt(parts[1], 10);
+          if (t === "loan") { pendingLoanAttachments.splice(idx, 1); renderAttachmentPreviews("loan"); }
+          else { pendingPayAttachments.splice(idx, 1); renderAttachmentPreviews("pay"); }
+          return;
+        }
+        var viewAttBtn = target.closest("[data-view-att]");
+        if (viewAttBtn) {
+          var lenderV = getActiveLender();
+          var entV = lenderV && lenderV.entries.find(function (x) { return x.id === activeEntryId; });
+          var idxV = parseInt(viewAttBtn.getAttribute("data-view-att"), 10);
+          if (entV && entV.attachments && entV.attachments[idxV]) openAttachmentViewer(entV.attachments[idxV]);
+          return;
+        }
         var filterChip = target.closest(".filter-chip");
         if (filterChip) {
           activeFilter = filterChip.getAttribute("data-filter") || "all";
@@ -1942,7 +2288,8 @@
           var entryDate = byId("payEntryDateInput").value || todayISO(), entryTime = byId("payEntryTimeInput").value || nowTimeHHMM();
           var targetLoan = lenderQP.loans.find(function (ln) { return ln.id === loanId; });
           if (!targetLoan || amt <= 0) return;
-          lenderQP.entries.push({ id: "ent_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6), type: "payment", amount: amt, date: entryDate, time: entryTime, note: targetLoan.label + " EMI", loanId: loanId, createdAt: Date.now() });
+          lenderQP.entries.push({ id: "ent_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6), type: "payment", amount: amt, date: entryDate, time: entryTime, note: targetLoan.label + " EMI", loanId: loanId, attachments: pendingPayAttachments.slice(0, 4), createdAt: Date.now() });
+          pendingPayAttachments = [];
           recalculateLenderLoansFromEntries(lenderQP); saveUserState(); byId("payEmiModal").classList.add("hidden"); renderDetailView(); renderHome(); showToast("Recorded EMI payment of " + formatINR(amt));
         }
       });
@@ -1985,10 +2332,10 @@
           if (!nameVal) { setAuthBusy(false); errBox.textContent = "Please enter your full name."; errBox.classList.remove("hidden"); return; }
           authCloud.createUserWithEmailAndPassword(emailVal, pwdVal).then(function (cred) {
             cred.user.updateProfile({ displayName: nameVal }).catch(function () {});
+            cred.user.sendEmailVerification().catch(function () {});
             errBox.classList.add("hidden");
             setAuthBusy(false);
-            onSignedInUser(cred.user, nameVal);
-            showToast("Welcome, " + nameVal);
+            showVerifyPanel(emailVal, "Verification link sent! Please verify your email before opening your account.", false);
           }).catch(function (err) {
             setAuthBusy(false);
             errBox.textContent = (err && err.message) || "Could not create account.";
@@ -1998,6 +2345,11 @@
           authCloud.signInWithEmailAndPassword(emailVal, pwdVal).then(function (cred) {
             errBox.classList.add("hidden");
             setAuthBusy(false);
+            if (!cred.user.emailVerified) {
+              showVerifyPanel(cred.user.email || emailVal, "Your email is not verified yet. Please verify to open your account.", true);
+              return;
+            }
+            showAuthFormPanel();
             onSignedInUser(cred.user, "");
             showToast("Welcome back!");
           }).catch(function (err) {
@@ -2045,7 +2397,7 @@
       byId("addLoanForm").addEventListener("submit", function (e) {
         e.preventDefault();
         var lender = getActiveLender(); if (!lender) return;
-        var amount = Number(byId("loanAmountInput").value), tenure = parseInt(byId("loanTenureInput").value, 10), emi = Number(byId("loanMonthlyEmiInput").value), firstDue = byId("firstDueDateInput").value || addMonthsToISO(todayISO(), 1), label = byId("loanLabelInput").value.trim() || (lender.name + " Loan " + (lender.loans.length + 1)), errBox = byId("addLoanError");
+        var amount = Number(byId("loanAmountInput").value), tenure = parseInt(byId("loanTenureInput").value, 10), emi = Number(byId("loanMonthlyEmiInput").value), entryDate = byId("loanEntryDateInput").value || todayISO(), entryTime = byId("loanEntryTimeInput").value || nowTimeHHMM(), firstDue = byId("firstDueDateInput").value || addMonthsToISO(entryDate, 1), label = byId("loanLabelInput").value.trim() || (lender.name + " Loan " + (lender.loans.length + 1)), errBox = byId("addLoanError");
         if (!amount || amount <= 0) { errBox.textContent = "Please enter a valid loan amount."; errBox.classList.remove("hidden"); return; }
         if (!tenure || tenure < 1) { errBox.textContent = "Please enter a valid tenure in months."; errBox.classList.remove("hidden"); return; }
         if (!emi || emi <= 0) emi = Math.ceil(amount / tenure);
@@ -2053,7 +2405,8 @@
         for (var i = 0; i < tenure; i++) { var inp = inputs[i]; dueDates.push((inp && inp.value) ? inp.value : addMonthsToISO(firstDue, i)); }
         var loanId = "loan_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
         lender.loans.unshift({ id: loanId, label: label, principal: amount, tenureMonths: tenure, monthlyEmi: emi, firstDueDate: firstDue, dueDates: dueDates, paidAmount: 0, createdAt: Date.now() });
-        lender.entries.push({ id: "ent_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6), type: "loan", amount: amount, date: todayISO(), time: nowTimeHHMM(), note: label, loanId: loanId, createdAt: Date.now() });
+        lender.entries.push({ id: "ent_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6), type: "loan", amount: amount, date: entryDate, time: entryTime, note: label, loanId: loanId, attachments: pendingLoanAttachments.slice(0, 4), createdAt: Date.now() });
+        pendingLoanAttachments = [];
         recalculateLenderLoansFromEntries(lender); saveUserState(); byId("addLoanModal").classList.add("hidden"); renderDetailView(); renderHome(); showToast("Added " + label + " (" + formatINR(amount) + ")");
       });
 
@@ -2062,7 +2415,8 @@
         var lender = getActiveLender(); if (!lender) return;
         var amt = Number(byId("customPayAmountInput").value), entryDate = byId("payEntryDateInput").value || todayISO(), entryTime = byId("payEntryTimeInput").value || nowTimeHHMM(), loanId = byId("customPayLoanSelect").value || null, note = byId("customPayNoteInput").value.trim() || "Custom Payment", errBox = byId("payEmiError");
         if (!amt || amt <= 0) { errBox.textContent = "Please enter a valid payment amount."; errBox.classList.remove("hidden"); return; }
-        lender.entries.push({ id: "ent_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6), type: "payment", amount: amt, date: entryDate, time: entryTime, note: note, loanId: loanId, createdAt: Date.now() });
+        lender.entries.push({ id: "ent_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6), type: "payment", amount: amt, date: entryDate, time: entryTime, note: note, loanId: loanId, attachments: pendingPayAttachments.slice(0, 4), createdAt: Date.now() });
+        pendingPayAttachments = [];
         recalculateLenderLoansFromEntries(lender); saveUserState(); byId("payEmiModal").classList.add("hidden"); renderDetailView(); renderHome(); showToast("Recorded custom payment of " + formatINR(amt));
       });
 
@@ -2105,6 +2459,10 @@
       byId("loanTenureInput").addEventListener("input", function () { var amt = Number(byId("loanAmountInput").value) || 0, tenure = parseInt(byId("loanTenureInput").value, 10) || 0; if (amt > 0 && tenure > 0) byId("loanMonthlyEmiInput").value = String(Math.ceil(amt / tenure)); rebuildMonthlyDueDatesList([]); });
       byId("firstDueDateInput").addEventListener("change", function () { rebuildMonthlyDueDatesList([]); });
 
+      var attachPhotoInp = byId("attachPhotoInput");
+      if (attachPhotoInp) attachPhotoInp.addEventListener("change", function (e) { handleAttachmentFiles(e.target.files, currentAttachTarget); });
+      var attachPdfInp = byId("attachPdfInput");
+      if (attachPdfInp) attachPdfInp.addEventListener("change", function (e) { handleAttachmentFiles(e.target.files, currentAttachTarget); });
       var importBackupInp = byId("importBackupInput");
       if (importBackupInp) {
         importBackupInp.addEventListener("change", function (e) {
@@ -2145,11 +2503,59 @@
         else btn.textContent = authMode === "signup" ? "CREATE ACCOUNT" : "SIGN IN";
       }
 
-      if (cloudEnabled && authCloud) {
+      // Handle phone Back button / gesture for SPA navigation & modals
+      if (window.history && window.history.replaceState) {
+        try { window.history.replaceState({ appBase: true, view: "homeView" }, "", window.location.href); } catch (e) {}
+      }
+      window.addEventListener("popstate", function () {
+        var pop = byId("floatingPopover");
+        if (pop && !pop.classList.contains("hidden")) {
+          closePopover();
+          pushAppHistory({ appNav: true, view: currentViewName });
+          return;
+        }
+        var openModal = getOpenModalId();
+        if (openModal) {
+          if (openModal === "confirmModal") closeConfirm();
+          else byId(openModal).classList.add("hidden");
+          pushAppHistory({ appNav: true, view: currentViewName });
+          return;
+        }
+        if (byId("appShell") && byId("appShell").classList.contains("hidden")) {
+          return;
+        }
+        isPopStateNavigating = true;
+        if (currentViewName === "entryDetailsView") {
+          activeEntryId = null;
+          renderDetailView();
+          showView("detailView", true);
+          pushAppHistory({ appNav: true, view: "detailView", lenderId: activeLenderId });
+        } else if (currentViewName === "accountFormView") {
+          if (editingLenderId) {
+            renderDetailView();
+            showView("detailView", true);
+            pushAppHistory({ appNav: true, view: "detailView", lenderId: activeLenderId });
+          } else {
+            renderPickerList();
+            showView("pickerView", true);
+            pushAppHistory({ appNav: true, view: "pickerView" });
+          }
+        } else if (currentViewName === "detailView" || currentViewName === "pickerView") {
+          activeLenderId = null;
+          showView("homeView", true);
+          renderHome();
+        }
+        isPopStateNavigating = false;
+      });
+
+            if (cloudEnabled && authCloud) {
         authCloud.onAuthStateChanged(function (fbUser) {
           authResolved = true;
           setAuthBusy(false);
-          if (fbUser && (!currentUser || currentUser.id !== fbUser.uid)) {
+          if (fbUser && !fbUser.emailVerified) {
+            showVerifyPanel(fbUser.email || "", "Please verify your email to access your account.", false);
+          } else if (fbUser && (!currentUser || currentUser.id !== fbUser.uid)) {
+            showAuthFormPanel();
             onSignedInUser(fbUser, "");
           } else if (!fbUser) {
             showAuthScreen("", "");
