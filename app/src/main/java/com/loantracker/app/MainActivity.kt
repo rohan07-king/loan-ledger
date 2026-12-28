@@ -64,20 +64,9 @@ class MainActivity : ComponentActivity() {
                 ) {
                     if (request?.isForMainFrame == true) {
                         isShowingOfflineError = true
-                        val targetView = view ?: webView
-                        targetView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
-                        val offlineHtml = """
-                            <html>
-                            <body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;color:#fff;background:#0B4EA2;height:100vh;margin:0;">
-                                <div style="text-align:center;">
-                                    <h2 style="margin-bottom:8px;">Connection issue</h2>
-                                    <p style="opacity:0.85;margin-bottom:20px;">Check internet or try again.</p>
-                                    <a href="$appUrl" style="display:inline-block;padding:12px 24px;background:#fff;color:#0B4EA2;border-radius:8px;text-decoration:none;font-weight:600;">Retry</a>
-                                </div>
-                            </body>
-                            </html>
-                        """.trimIndent()
-                        targetView.loadDataWithBaseURL(appUrl, offlineHtml, "text/html", "UTF-8", null)
+                        val activeWebView: WebView = view ?: webView
+                        activeWebView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+                        showOfflinePage(activeWebView)
                     }
                 }
 
@@ -108,6 +97,21 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) {
             finish()
         }
+    }
+
+    private fun showOfflinePage(targetView: WebView) {
+        val offlineHtml = """
+            <html>
+            <body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;color:#fff;background:#0B4EA2;height:100vh;margin:0;">
+                <div style="text-align:center;">
+                    <h2 style="margin-bottom:8px;">Connection issue</h2>
+                    <p style="opacity:0.85;margin-bottom:20px;">Check internet or try again.</p>
+                    <a href="$appUrl" style="display:inline-block;padding:12px 24px;background:#fff;color:#0B4EA2;border-radius:8px;text-decoration:none;font-weight:600;">Retry</a>
+                </div>
+            </body>
+            </html>
+        """.trimIndent()
+        targetView.loadDataWithBaseURL(appUrl, offlineHtml, "text/html", "UTF-8", null)
     }
 
     private fun requestNotificationPermissionIfNeeded() {
