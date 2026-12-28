@@ -64,7 +64,8 @@ class MainActivity : ComponentActivity() {
                 ) {
                     if (request?.isForMainFrame == true) {
                         isShowingOfflineError = true
-                        view?.settings?.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+                        val targetView = view ?: webView
+                        targetView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
                         val offlineHtml = """
                             <html>
                             <body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;color:#fff;background:#0B4EA2;height:100vh;margin:0;">
@@ -76,7 +77,7 @@ class MainActivity : ComponentActivity() {
                             </body>
                             </html>
                         """.trimIndent()
-                        view?.loadDataWithBaseURL(appUrl, offlineHtml, "text/html", "UTF-8", null)
+                        targetView.loadDataWithBaseURL(appUrl, offlineHtml, "text/html", "UTF-8", null)
                     }
                 }
 
