@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
 
         try {
             webView = WebView(this).apply {
-                setBackgroundColor(Color.parseColor("#0F172A"))
+                setBackgroundColor(Color.parseColor("#0B4EA2"))
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.databaseEnabled = true
@@ -49,11 +49,11 @@ class MainActivity : ComponentActivity() {
                             view?.settings?.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
                             val offlineHtml = """
                                 <html>
-                                <body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#0F172A;color:#ffffff;text-align:center;padding:24px;">
+                                <body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#0B4EA2;color:#ffffff;text-align:center;padding:24px;">
                                     <div>
                                         <h2 style="margin-bottom:8px;">Connection issue</h2>
-                                        <p style="opacity:0.8;margin-bottom:20px;">Check internet or try again.</p>
-                                        <a href="$appUrl" style="display:inline-block;padding:12px 24px;background:#2563EB;color:#fff;text-decoration:none;border-radius:8px;">Retry</a>
+                                        <p style="opacity:0.85;margin-bottom:20px;">Check internet or try again.</p>
+                                        <a href="$appUrl" style="display:inline-block;padding:12px 24px;background:#ffffff;color:#0B4EA2;font-weight:bold;text-decoration:none;border-radius:8px;">Retry</a>
                                     </div>
                                 </body>
                                 </html>
