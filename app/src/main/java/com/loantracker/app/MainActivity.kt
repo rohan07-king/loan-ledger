@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
             }
 
             CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
             webView.webChromeClient = WebChromeClient()
             webView.webViewClient = object : WebViewClient() {
