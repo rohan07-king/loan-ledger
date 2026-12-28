@@ -65,8 +65,6 @@ class MainActivity : ComponentActivity() {
                     if (request?.isForMainFrame == true) {
                         isShowingOfflineError = true
                         webView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
-                        val offlineHtml = "<html><body style=\"font-family:sans-serif;display:flex;align-items:center;justify-content:center;color:#fff;background:#0B4EA2;height:100vh;margin:0;\"><div style=\"text-align:center;\"><h2>Connection issue</h2><p>Check internet or try again.</p><a href=\"" + appUrl + "\" style=\"display:inline-block;padding:12px 24px;background:#fff;color:#0B4EA2;border-radius:8px;text-decoration:none;font-weight:600;\">Retry</a></div></body></html>"
-                        webView.loadData(offlineHtml, "text/html", "UTF-8")
                     }
                 }
 
