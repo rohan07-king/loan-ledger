@@ -35,7 +35,7 @@
     }
     html, body {
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      background-color: #F3F6FA;
+      background-color: #0B4EA2;
       color: #0F172A;
       overflow-x: hidden;
       margin: 0;
@@ -148,13 +148,25 @@
 </head>
 <body class="antialiased bg-[#F3F6FA] text-slate-900 min-h-screen">
 
+  <!-- Auth Loading Splash (prevents Sign In card flash) -->
+  <div id="authSplash" class="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-[#0B4EA2] text-white">
+    <div class="w-12 h-12 rounded-2xl bg-white text-[#0B4EA2] flex items-center justify-center shadow-lg mb-3">
+      <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        <path d="m9 12 2 2 4-4"/>
+      </svg>
+    </div>
+    <div class="text-sm font-bold tracking-tight">Personal Loan &amp; EMI Ledger</div>
+    <div class="text-[11px] text-blue-100 mt-1">Loading your account...</div>
+  </div>
+
   <!-- Toast Banner -->
   <div id="toastBanner"
     class="fixed top-3 left-1/2 -translate-x-1/2 z-[120] hidden max-w-[92vw] px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-medium shadow-xl border border-slate-700/60 pointer-events-none whitespace-nowrap truncate">
   </div>
 
   <!-- ==================== 0. AUTHENTICATION SCREEN ==================== -->
-  <section id="authView" class="min-h-screen bg-[#0B4EA2] flex items-center justify-center p-3">
+  <section id="authView" class="hidden min-h-screen bg-[#0B4EA2] flex items-center justify-center p-3">
     <div class="w-full max-w-sm bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-200/80">
       <div class="bg-gradient-to-b from-[#0B4EA2] to-[#083A7A] px-4 py-3.5 text-center text-white">
         <div class="w-9 h-9 mx-auto rounded-xl bg-white text-[#0B4EA2] flex items-center justify-center shadow-xs mb-1.5">
@@ -240,7 +252,7 @@
           <button type="button" id="offlineLocalBtn" class="text-[#0B4EA2] font-semibold hover:underline whitespace-nowrap shrink-0">Use Offline</button>
         </div>
         <div class="mt-2 text-center text-[10px] font-medium text-slate-400">
-          Version 5.0
+          Version 5.1
         </div>
       </div>
 
@@ -653,7 +665,7 @@
           <div id="roAccEmail" class="text-xs font-semibold text-slate-800 mt-0.5 truncate">—</div>
         </div>
         <div class="pt-1 text-center text-[10px] font-medium text-slate-400">
-          Loan Tracker • Version 5.0
+          Loan Tracker • Version 5.1
         </div>
       </div>
     </div>
@@ -1133,6 +1145,7 @@
       }
 
       function byId(id) { return document.getElementById(id); }
+      function hideAuthSplash() { var sp = byId("authSplash"); if (sp) sp.classList.add("hidden"); }
 
       function escapeHtml(val) {
         return String(val == null ? "" : val)
@@ -1256,6 +1269,7 @@
         }
         byId("appShell").classList.add("hidden");
         byId("authView").classList.remove("hidden");
+        hideAuthSplash();
       }
 
       function showAuthFormPanel() {
@@ -1346,6 +1360,7 @@
         byId("detailClosedLoansList").innerHTML = ""; byId("detailLedgerList").innerHTML = "";
         closePopover(); closeAllModals(); showView("none"); showAuthFormPanel(); setAuthMode("signin"); resetAuthForm(errorMsg || "");
         byId("appShell").classList.add("hidden"); byId("authView").classList.remove("hidden");
+        hideAuthSplash();
         if (toastMsg) showToast(toastMsg);
       }
 
@@ -1990,7 +2005,7 @@
       function exportJsonBackup() {
         var payload = {
           app: "Personal Loan & EMI Ledger",
-          version: "5.0",
+          version: "5.1",
           exportedAt: new Date().toISOString(),
           data: state
         };
@@ -2308,6 +2323,7 @@
         byId("appShell").classList.remove("hidden");
         showView("homeView");
         renderHome();
+        hideAuthSplash();
 
         pullStateFromCloud(currentUser, function (cloudData) {
           if (cloudData) {
@@ -2448,6 +2464,7 @@
           byId("appShell").classList.remove("hidden");
           showView("homeView");
           renderHome();
+          hideAuthSplash();
           showToast("Offline local mode active.");
         });
       }
