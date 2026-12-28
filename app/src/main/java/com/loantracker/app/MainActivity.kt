@@ -10,8 +10,6 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -29,7 +27,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private val appUrl = "https://rohan07-king.github.io/loan-ledger/"
     private var isShowingOfflineError = false
-    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val notifPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -67,9 +64,9 @@ class MainActivity : ComponentActivity() {
                 ) {
                     if (request?.isForMainFrame == true) {
                         isShowingOfflineError = true
-                        mainHandler.post {
-                            renderOfflineView()
-                        }
+                        webView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+                        val offlineHtml = "<html><body style=\"font-family:sans-serif;display:flex;align-items:center;justify-content:center;color:#fff;background:#0B4EA2;height:100vh;margin:0;\"><div style=\"text-align:center;\"><h2>Connection issue</h2><p>Check internet or try again.</p><a href=\"" + appUrl + "\" style=\"display:inline-block;padding:12px 24px;background:#fff;color:#0B4EA2;border-radius:8px;text-decoration:none;font-weight:600;\">Retry</a></div></body></html>"
+                        webView.loadData(offlineHtml, "text/html", "UTF-8")
                     }
                 }
 
@@ -100,23 +97,6 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) {
             finish()
         }
-    }
-
-    private fun renderOfflineView() {
-        if (!::webView.isInitialized) return
-        webView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
-        val offlineHtml = """
-            <html>
-            <body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;color:#fff;background:#0B4EA2;height:100vh;margin:0;">
-                <div style="text-align:center;">
-                    <h2 style="margin-bottom:8px;">Connection issue</h2>
-                    <p style="opacity:0.85;margin-bottom:20px;">Check internet or try again.</p>
-                    <a href="$appUrl" style="display:inline-block;padding:12px 24px;background:#fff;color:#0B4EA2;border-radius:8px;text-decoration:none;font-weight:600;">Retry</a>
-                </div>
-            </body>
-            </html>
-        """.trimIndent()
-        webView.loadDataWithBaseURL(appUrl, offlineHtml, "text/html", "UTF-8", null)
     }
 
     private fun requestNotificationPermissionIfNeeded() {
