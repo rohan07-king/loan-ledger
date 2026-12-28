@@ -4,16 +4,21 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.view.Gravity
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -24,10 +29,16 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private lateinit var rootLayout: FrameLayout
@@ -35,9 +46,22 @@ class MainActivity : ComponentActivity() {
     private lateinit var offlineOverlay: LinearLayout
     private val appUrl = "https://rohan07-king.github.io/loan-ledger/"
     private var isShowingOfflineError = false
+    private var backupFileCallback: ValueCallback<Array<Uri>>? = null
 
     private val notifPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private val backupPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            val cb = backupFileCallback
+            backupFileCallback = null
+            if (cb == null) return@registerForActivityResult
+            if (uri != null) {
+                cb.onReceiveValue(arrayOf(uri))
+            } else {
+                cb.onReceiveValue(null)
+            }
+        }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -189,6 +213,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    fun openBackupRestorePicker(callback: ValueCallback<Array<Uri>>) {
+        backupFileCallback?.onReceiveValue(null)
+        backupFileCallback = callback
+        runOnUiThread {
+            try {
+                backupPickerLauncher.launch(arrayOf("application/json", "text/csv", "text/comma-separated-values", "*/*"))
+            } catch (_: Exception) {
+                backupFileCallback = null
+                callback.onReceiveValue(null)
+            }
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         try {
@@ -203,7 +240,9 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) { }
     }
 
-    class AndroidBridge(private val context: Context) {
+    class AndroidBridge(private val activity: MainActivity) {
+        private val context: Context get() = activity
+
         @JavascriptInterface
         fun showTestReminder(title: String, message: String) {
             ReminderReceiver.showNotification(context, 1001, title, message)
@@ -224,6 +263,77 @@ class MainActivity : ComponentActivity() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+        }
+
+        @JavascriptInterface
+        fun exportJsonToDownloads(jsonContent: String, baseName: String = "loan-ledger-backup"): String {
+            return writeToDownloads(
+                fileName = buildTimestampedName(baseName, "json"),
+                mimeType = "application/json",
+                content = jsonContent
+            )
+        }
+
+        @JavascriptInterface
+        fun exportCsvToDownloads(csvContent: String, baseName: String = "loan-ledger-export"): String {
+            return writeToDownloads(
+                fileName = buildTimestampedName(baseName, "csv"),
+                mimeType = "text/csv",
+                content = csvContent
+            )
+        }
+
+        @JavascriptInterface
+        fun readBackupFromUri(uriString: String): String {
+            return try {
+                val uri = Uri.parse(uriString)
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+            } catch (_: Exception) {
+                ""
+            }
+        }
+
+        private fun buildTimestampedName(baseName: String, ext: String): String {
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            val clean = baseName.replace(Regex("[^a-zA-Z0-9._-]"), "-")
+            return "${clean}-v5.5-${stamp}.${ext}"
+        }
+
+        private fun writeToDownloads(fileName: String, mimeType: String, content: String): String {
+            return try {
+                val bytes = content.toByteArray(Charsets.UTF_8)
+                val savedPath = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                        put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/LoanTracker")
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    val resolver = context.contentResolver
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: return "ERROR:Failed to create download entry"
+                    resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                    "Downloads/LoanTracker/$fileName"
+                } else {
+                    val dir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "LoanTracker"
+                    )
+                    if (!dir.exists()) dir.mkdirs()
+                    val file = File(dir, fileName)
+                    FileOutputStream(file).use { it.write(bytes) }
+                    file.absolutePath
+                }
+                activity.runOnUiThread {
+                    Toast.makeText(context, "Saved: $fileName", Toast.LENGTH_SHORT).show()
+                }
+                "OK:$savedPath"
+            } catch (e: Exception) {
+                "ERROR:${e.message ?: "Export failed"}"
+            }
         }
     }
 }
