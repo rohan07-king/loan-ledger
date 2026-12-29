@@ -1,339 +1,207 @@
-package com.loantracker.app
+package com.loanledger.app
 
-import android.Manifest
 import android.annotation.SuppressLint
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.ContentValues
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
-import android.view.Gravity
-import android.view.View
-import android.webkit.CookieManager
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
-class MainActivity : ComponentActivity() {
-    private lateinit var rootLayout: FrameLayout
-    private lateinit var webView: WebView
-    private lateinit var offlineOverlay: LinearLayout
-    private val appUrl = "https://rohan07-king.github.io/loan-ledger/"
-    private var isShowingOfflineError = false
-    private var backupFileCallback: ValueCallback<Array<Uri>>? = null
+class MainActivity : AppCompatActivity() {
 
-    private val notifPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+  private lateinit var webView: WebView
+  private var filePathCallback: ValueCallback<Array<Uri>>? = null
+  private val targetUrl = "https://rohan07-king.github.io/loan-ledger/"
 
-    private val backupPickerLauncher =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-            val cb = backupFileCallback
-            backupFileCallback = null
-            if (cb == null) return@registerForActivityResult
-            if (uri != null) {
-                cb.onReceiveValue(arrayOf(uri))
-            } else {
-                cb.onReceiveValue(null)
-            }
-        }
+  private val webFileChooser = registerForActivityResult(
+    ActivityResultContracts.StartActivityForResult()
+  ) { result ->
+    val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+    filePathCallback?.onReceiveValue(uris)
+    filePathCallback = null
+  }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+  private val jsonPickerLauncher = registerForActivityResult(
+    ActivityResultContracts.OpenDocument()
+  ) { uri: Uri? ->
+    if (uri == null) {
+      runJs("window.receiveAndroidBackupJson && window.receiveAndroidBackupJson('');")
+      return@registerForActivityResult
+    }
+    try {
+      val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+      val encoded = Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+      runJs(
+        "if(window.receiveAndroidBackupJson){" +
+          "const bytes=Uint8Array.from(atob('" + encoded + "'),c=>c.charCodeAt(0));" +
+          "window.receiveAndroidBackupJson(new TextDecoder().decode(bytes));" +
+        "}"
+      )
+    } catch (_: Exception) {
+      Toast.makeText(this, "JSON read failed", Toast.LENGTH_SHORT).show()
+    }
+  }
 
-        ReminderReceiver.ensureChannel(this)
-        requestNotificationPermissionIfNeeded()
+  @SuppressLint("SetJavaScriptEnabled")
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    webView = WebView(this)
+    setContentView(webView)
 
-        try {
-            rootLayout = FrameLayout(this).apply {
-                setBackgroundColor(Color.parseColor("#0B4EA2"))
-            }
+    with(webView.settings) {
+      javaScriptEnabled = true
+      domStorageEnabled = true
+      databaseEnabled = true
+      allowFileAccess = true
+      allowContentAccess = true
+      mediaPlaybackRequiresUserGesture = false
+      mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+    }
 
-            webView = WebView(this).apply {
-                setBackgroundColor(Color.parseColor("#0B4EA2"))
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.databaseEnabled = true
-                settings.allowFileAccess = true
-                settings.loadWithOverviewMode = true
-                settings.useWideViewPort = true
-                settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                settings.cacheMode = WebSettings.LOAD_DEFAULT
-                addJavascriptInterface(AndroidBridge(this@MainActivity), "AndroidBridge")
-            }
+    webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
+    webView.webViewClient = object : WebViewClient() {
+      override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean = false
+    }
 
-            CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
-
-            webView.webChromeClient = WebChromeClient()
-            webView.webViewClient = object : WebViewClient() {
-                override fun onReceivedError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                    error: WebResourceError?
-                ) {
-                    if (request?.isForMainFrame == true) {
-                        isShowingOfflineError = true
-                        webView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
-                        showOfflineOverlay(true)
-                    }
-                }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    super.onPageFinished(view, url)
-                    if (url != null && url.startsWith(appUrl) && !isShowingOfflineError) {
-                        webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
-                        showOfflineOverlay(false)
-                    }
-                    if (url == appUrl && !isShowingOfflineError) {
-                        showOfflineOverlay(false)
-                    }
-                }
-            }
-
-            offlineOverlay = buildOfflineOverlay()
-            rootLayout.addView(
-                webView,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-            )
-            rootLayout.addView(
-                offlineOverlay,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-            )
-
-            setContentView(rootLayout)
-            webView.loadUrl(appUrl)
-
-            onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    if (offlineOverlay.visibility == View.VISIBLE) {
-                        retryLoad()
-                    } else if (webView.canGoBack()) {
-                        webView.goBack()
-                    } else {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                    }
-                }
-            })
+    webView.webChromeClient = object : WebChromeClient() {
+      override fun onShowFileChooser(
+        webView: WebView?,
+        filePathCallback: ValueCallback<Array<Uri>>?,
+        fileChooserParams: FileChooserParams?
+      ): Boolean {
+        this@MainActivity.filePathCallback?.onReceiveValue(null)
+        this@MainActivity.filePathCallback = filePathCallback
+        return try {
+          val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+          }
+          webFileChooser.launch(intent)
+          true
         } catch (_: Exception) {
-            finish()
+          this@MainActivity.filePathCallback = null
+          false
         }
+      }
     }
 
-    private fun buildOfflineOverlay(): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#0B4EA2"))
-            setPadding(48, 48, 48, 48)
-            visibility = View.GONE
-
-            val titleView = TextView(this@MainActivity).apply {
-                text = "Connection issue"
-                setTextColor(Color.WHITE)
-                textSize = 22f
-                gravity = Gravity.CENTER
-            }
-
-            val subtitleView = TextView(this@MainActivity).apply {
-                text = "Check internet or try again."
-                setTextColor(Color.parseColor("#D9E8FF"))
-                textSize = 15f
-                gravity = Gravity.CENTER
-                setPadding(0, 16, 0, 40)
-            }
-
-            val retryButton = Button(this@MainActivity).apply {
-                text = "Retry"
-                setBackgroundColor(Color.WHITE)
-                setTextColor(Color.parseColor("#0B4EA2"))
-                setPadding(64, 24, 64, 24)
-                setOnClickListener { retryLoad() }
-            }
-
-            addView(titleView)
-            addView(subtitleView)
-            addView(retryButton)
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
+        webView.evaluateJavascript(
+          "(function(){const m=document.querySelector('.modal.open,.modal.show,[data-modal-open=\"true\"]');if(m){m.dispatchEvent(new Event('close'));return 'MODAL';}return 'NONE';})()"
+        ) { res ->
+          if (res != null && res.contains("MODAL")) return@evaluateJavascript
+          if (webView.canGoBack()) {
+            webView.goBack()
+          } else {
+            isEnabled = false
+            onBackPressedDispatcher.onBackPressed()
+          }
         }
+      }
+    })
+
+    webView.loadUrl(targetUrl)
+  }
+
+  private fun runJs(script: String) {
+    runOnUiThread { webView.evaluateJavascript(script, null) }
+  }
+
+  private fun writeBytesToLoanTrackerFolder(bytes: ByteArray, fileName: String, mimeType: String): File? {
+    return try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val values = ContentValues().apply {
+          put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+          put(MediaStore.Downloads.MIME_TYPE, mimeType)
+          put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/loan-traker")
+        }
+        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+        contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+      }
+      val dir = File(
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+        "loan-traker"
+      )
+      if (!dir.exists()) dir.mkdirs()
+      val outFile = File(dir, fileName)
+      FileOutputStream(outFile).use { it.write(bytes) }
+      outFile
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  inner class AndroidBridge {
+    @JavascriptInterface
+    fun exportPdfBase64ToLoanTracker(base64: String, baseName: String): String {
+      return try {
+        val cleanName = baseName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val fileName = if (cleanName.endsWith(".pdf", true)) cleanName else "$cleanName.pdf"
+        val bytes = Base64.decode(base64, Base64.DEFAULT)
+        val saved = writeBytesToLoanTrackerFolder(bytes, fileName, "application/pdf")
+        if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
+      } catch (e: Exception) {
+        "ERR:${e.message}"
+      }
     }
 
-    private fun retryLoad() {
-        isShowingOfflineError = false
-        showOfflineOverlay(false)
-        webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
-        webView.loadUrl(appUrl)
+    @JavascriptInterface
+    fun openPdfPreview(base64: String, fileName: String) {
+      try {
+        val safeName = if (fileName.endsWith(".pdf", true)) fileName else "$fileName.pdf"
+        val bytes = Base64.decode(base64, Base64.DEFAULT)
+        val file = writeBytesToLoanTrackerFolder(bytes, safeName, "application/pdf") ?: return
+        val uri = FileProvider.getUriForFile(
+          this@MainActivity,
+          "${applicationContext.packageName}.fileprovider",
+          file
+        )
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+          setDataAndType(uri, "application/pdf")
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runOnUiThread { startActivity(Intent.createChooser(intent, "Preview PDF")) }
+      } catch (_: Exception) {
+        runOnUiThread { Toast.makeText(this@MainActivity, "PDF preview error", Toast.LENGTH_SHORT).show() }
+      }
     }
 
-    private fun showOfflineOverlay(show: Boolean) {
-        offlineOverlay.visibility = if (show) View.VISIBLE else View.GONE
+    @JavascriptInterface
+    fun pickJsonBackup() {
+      runOnUiThread {
+        jsonPickerLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+      }
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
+    @JavascriptInterface
+    fun exportJsonToDownloads(jsonStr: String, baseName: String): String {
+      val fileName = "$baseName.json"
+      val saved = writeBytesToLoanTrackerFolder(jsonStr.toByteArray(Charsets.UTF_8), fileName, "application/json")
+      return if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
     }
 
-    fun openBackupRestorePicker(callback: ValueCallback<Array<Uri>>) {
-        backupFileCallback?.onReceiveValue(null)
-        backupFileCallback = callback
-        runOnUiThread {
-            try {
-                backupPickerLauncher.launch(arrayOf("application/json", "text/csv", "text/comma-separated-values", "*/*"))
-            } catch (_: Exception) {
-                backupFileCallback = null
-                callback.onReceiveValue(null)
-            }
-        }
+    @JavascriptInterface
+    fun exportCsvToDownloads(csvStr: String, baseName: String): String {
+      val fileName = "$baseName.csv"
+      val saved = writeBytesToLoanTrackerFolder(csvStr.toByteArray(Charsets.UTF_8), fileName, "text/csv")
+      return if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
     }
-
-    override fun onPause() {
-        super.onPause()
-        try {
-            CookieManager.getInstance().flush()
-        } catch (_: Exception) { }
-    }
-
-    override fun onStop() {
-        super.onStop()
-        try {
-            CookieManager.getInstance().flush()
-        } catch (_: Exception) { }
-    }
-
-    class AndroidBridge(private val activity: MainActivity) {
-        private val context: Context get() = activity
-
-        @JavascriptInterface
-        fun showTestReminder(title: String, message: String) {
-            ReminderReceiver.showNotification(context, 1001, title, message)
-        }
-
-        @JavascriptInterface
-        fun scheduleReminder(id: Int, title: String, message: String, triggerAtMillis: Long) {
-            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val intent = Intent(context, ReminderReceiver::class.java).apply {
-                putExtra("id", id)
-                putExtra("title", title)
-                putExtra("message", message)
-            }
-            val pendingIntent = PendingIntent.getBroadcast(
-                context,
-                id,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
-        }
-
-        @JavascriptInterface
-        fun exportJsonToDownloads(jsonContent: String, baseName: String = "loan-ledger-backup"): String {
-            return writeToDownloads(
-                fileName = buildTimestampedName(baseName, "json"),
-                mimeType = "application/json",
-                content = jsonContent
-            )
-        }
-
-        @JavascriptInterface
-        fun exportCsvToDownloads(csvContent: String, baseName: String = "loan-ledger-export"): String {
-            return writeToDownloads(
-                fileName = buildTimestampedName(baseName, "csv"),
-                mimeType = "text/csv",
-                content = csvContent
-            )
-        }
-
-        @JavascriptInterface
-        fun readBackupFromUri(uriString: String): String {
-            return try {
-                val uri = Uri.parse(uriString)
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-            } catch (_: Exception) {
-                ""
-            }
-        }
-
-        private fun buildTimestampedName(baseName: String, ext: String): String {
-            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-            val clean = baseName.replace(Regex("[^a-zA-Z0-9._-]"), "-")
-            return "${clean}-v5.5-${stamp}.${ext}"
-        }
-
-        private fun writeToDownloads(fileName: String, mimeType: String, content: String): String {
-            return try {
-                val bytes = content.toByteArray(Charsets.UTF_8)
-                val savedPath = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val values = ContentValues().apply {
-                        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                        put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/LoanTracker")
-                        put(MediaStore.Downloads.IS_PENDING, 1)
-                    }
-                    val resolver = context.contentResolver
-                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                        ?: return "ERROR:Failed to create download entry"
-                    resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                    values.clear()
-                    values.put(MediaStore.Downloads.IS_PENDING, 0)
-                    resolver.update(uri, values, null, null)
-                    "Downloads/LoanTracker/$fileName"
-                } else {
-                    val dir = File(
-                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                        "LoanTracker"
-                    )
-                    if (!dir.exists()) dir.mkdirs()
-                    val file = File(dir, fileName)
-                    FileOutputStream(file).use { it.write(bytes) }
-                    file.absolutePath
-                }
-                activity.runOnUiThread {
-                    Toast.makeText(context, "Saved: $fileName", Toast.LENGTH_SHORT).show()
-                }
-                "OK:$savedPath"
-            } catch (e: Exception) {
-                "ERROR:${e.message ?: "Export failed"}"
-            }
-        }
-    }
+  }
 }
