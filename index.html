@@ -2485,7 +2485,6 @@
               { label: "CSV Report (Export)", action: exportCsvBackup },
               { label: "Print / PDF Report", action: function () { printSummaryReport(null); } },
               { label: "Restore JSON (Upload)", action: triggerImportBackup },
-              { label: "Restore JSON (Paste)", action: openPasteRestoreModal },
               { label: "Backup JSON (Download)", action: exportJsonBackup },
               { label: "Sync Now (Cloud)", action: function () { syncStateToCloud(function () { showToast("Synced to Firestore."); }); } },
               { label: "Log Out", danger: true, action: function () {
