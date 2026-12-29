@@ -19,455 +19,162 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Android Project & Professional WebView Bridge
+      - name: Prepare Android Project (keep existing resources if present)
         run: |
-          mkdir -p android/app/src/main/java/com/loanledger/app
-          mkdir -p android/app/src/main/res/xml
-          mkdir -p android/app/src/main/res/values
-          mkdir -p android/app/src/main/res/drawable
-          mkdir -p android/app/src/main/res/mipmap-mdpi
-          mkdir -p android/app/src/main/res/mipmap-hdpi
-          mkdir -p android/app/src/main/res/mipmap-xhdpi
-          mkdir -p android/app/src/main/res/mipmap-xxhdpi
-          mkdir -p android/app/src/main/res/mipmap-xxxhdpi
-          mkdir -p android/gradle/wrapper
+          if [ ! -f android/app/build.gradle ]; then
+            mkdir -p android/app/src/main/java/com/loanledger/app
+            mkdir -p android/app/src/main/res/xml
+            mkdir -p android/app/src/main/res/values
+            mkdir -p android/gradle/wrapper
 
-          python3 - << 'PYEOF'
-          import struct, zlib, os
+            cat << 'EOF' > android/gradle.properties
+            android.useAndroidX=true
+            android.nonTransitiveRClass=true
+            org.gradle.jvmargs=-Xmx2048m
+            EOF
 
-          def make_png(w, h, rgba):
-              def chunk(tag, data):
-                  c = tag + data
-                  return struct.pack("!I", len(data)) + c + struct.pack("!I", zlib.crc32(c) & 0xffffffff)
-              raw = bytearray()
-              for y in range(h):
-                  raw.append(0)
-                  for x in range(w):
-                      raw.extend(rgba(x, y, w, h))
-              ihdr = struct.pack("!IIBBBBB", w, h, 8, 6, 0, 0, 0)
-              return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
+            cat << 'EOF' > android/gradle/wrapper/gradle-wrapper.properties
+            distributionBase=GRADLE_USER_HOME
+            distributionPath=wrapper/dists
+            distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-bin.zip
+            zipStoreBase=GRADLE_USER_HOME
+            zipStorePath=wrapper/dists
+            EOF
 
-          def icon_rgba(x, y, w, h):
-              cx, cy = w / 2.0, h / 2.0
-              r = min(w, h) * 0.46
-              dx, dy = x - cx, y - cy
-              dist = (dx*dx + dy*dy) ** 0.5
-              # Rounded square mask
-              pad = w * 0.08
-              in_box = (pad <= x < w - pad) and (pad <= y < h - pad)
-              if not in_box:
-                  return (0, 0, 0, 0)
-              # Royal blue #0B4EA2 background with white shield/ring accent
-              if dist < r * 0.52 and dist > r * 0.30:
-                  return (255, 255, 255, 255)
-              if abs(dx) < w * 0.07 and abs(dy) < h * 0.24:
-                  return (255, 255, 255, 255)
-              return (11, 78, 162, 255)
-
-          sizes = {
-              "mipmap-mdpi": 48,
-              "mipmap-hdpi": 72,
-              "mipmap-xhdpi": 96,
-              "mipmap-xxhdpi": 144,
-              "mipmap-xxxhdpi": 192,
-          }
-          for folder, sz in sizes.items():
-              png = make_png(sz, sz, icon_rgba)
-              with open(f"android/app/src/main/res/{folder}/ic_launcher.png", "wb") as f:
-                  f.write(png)
-              with open(f"android/app/src/main/res/{folder}/ic_launcher_round.png", "wb") as f:
-                  f.write(png)
-          PYEOF
-
-          cat << 'EOF' > android/gradle.properties
-          android.useAndroidX=true
-          android.nonTransitiveRClass=true
-          org.gradle.jvmargs=-Xmx2048m
-          EOF
-
-          cat << 'EOF' > android/gradle/wrapper/gradle-wrapper.properties
-          distributionBase=GRADLE_USER_HOME
-          distributionPath=wrapper/dists
-          distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-bin.zip
-          zipStoreBase=GRADLE_USER_HOME
-          zipStorePath=wrapper/dists
-          EOF
-
-          cat << 'EOF' > android/settings.gradle
-          pluginManagement {
-            repositories {
-              google()
-              mavenCentral()
-              gradlePluginPortal()
-            }
-          }
-          dependencyResolutionManagement {
-            repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-            repositories {
-              google()
-              mavenCentral()
-            }
-          }
-          rootProject.name = "LoanTracker"
-          include ':app'
-          EOF
-
-          cat << 'EOF' > android/build.gradle
-          plugins {
-            id 'com.android.application' version '8.5.2' apply false
-            id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
-          }
-          EOF
-
-          cat << 'EOF' > android/app/build.gradle
-          plugins {
-            id 'com.android.application'
-            id 'org.jetbrains.kotlin.android'
-          }
-
-          android {
-            namespace "com.loanledger.app"
-            compileSdk 34
-
-            defaultConfig {
-              applicationId "com.loanledger.app"
-              minSdk 24
-              targetSdk 34
-              versionCode 55
-              versionName "5.5"
-            }
-
-            buildTypes {
-              release {
-                minifyEnabled false
+            cat << 'EOF' > android/settings.gradle
+            pluginManagement {
+              repositories {
+                google()
+                mavenCentral()
+                gradlePluginPortal()
               }
             }
-
-            compileOptions {
-              sourceCompatibility JavaVersion.VERSION_17
-              targetCompatibility JavaVersion.VERSION_17
-            }
-            kotlinOptions {
-              jvmTarget = "17"
-            }
-          }
-
-          dependencies {
-            implementation "androidx.core:core-ktx:1.13.1"
-            implementation "androidx.appcompat:appcompat:1.7.0"
-            implementation "androidx.activity:activity-ktx:1.9.0"
-            implementation "androidx.swiperefreshlayout:swiperefreshlayout:1.1.0"
-          }
-          EOF
-
-          cat << 'EOF' > android/app/src/main/res/values/strings.xml
-          <resources>
-            <string name="app_name">Personal Loan Ledger</string>
-          </resources>
-          EOF
-
-          cat << 'EOF' > android/app/src/main/res/xml/file_paths.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <paths xmlns:android="http://schemas.android.com/apk/res/android">
-            <external-path name="downloads" path="Download/" />
-          </paths>
-          EOF
-
-          cat << 'EOF' > android/app/src/main/res/values/themes.xml
-          <resources xmlns:android="http://schemas.android.com/apk/res/android">
-            <style name="Theme.LoanTracker" parent="Theme.AppCompat.Light.NoActionBar">
-              <item name="android:statusBarColor">#0B4EA2</item>
-              <item name="android:navigationBarColor">#0B4EA2</item>
-            </style>
-          </resources>
-          EOF
-
-          cat << 'EOF' > android/app/src/main/AndroidManifest.xml
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-            <uses-permission android:name="android.permission.INTERNET" />
-            <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
-
-            <application
-              android:label="@string/app_name"
-              android:icon="@mipmap/ic_launcher"
-              android:roundIcon="@mipmap/ic_launcher_round"
-              android:theme="@style/Theme.LoanTracker"
-              android:usesCleartextTraffic="true">
-
-              <activity
-                android:name=".MainActivity"
-                android:exported="true"
-                android:configChanges="orientation|screenSize|keyboardHidden">
-                <intent-filter>
-                  <action android:name="android.intent.action.MAIN" />
-                  <category android:name="android.intent.category.LAUNCHER" />
-                </intent-filter>
-              </activity>
-
-              <provider
-                android:name="androidx.core.content.FileProvider"
-                android:authorities="${applicationId}.fileprovider"
-                android:exported="false"
-                android:grantUriPermissions="true">
-                <meta-data
-                  android:name="android.support.FILE_PROVIDER_PATHS"
-                  android:resource="@xml/file_paths" />
-              </provider>
-            </application>
-          </manifest>
-          EOF
-
-          cat << 'EOF' > android/app/src/main/java/com/loanledger/app/MainActivity.kt
-          package com.loanledger.app
-
-          import android.annotation.SuppressLint
-          import android.content.ContentValues
-          import android.content.Intent
-          import android.graphics.Color
-          import android.net.Uri
-          import android.os.Build
-          import android.os.Bundle
-          import android.os.Environment
-          import android.provider.MediaStore
-          import android.util.Base64
-          import android.view.View
-          import android.webkit.ConsoleMessage
-          import android.webkit.ValueCallback
-          import android.webkit.WebChromeClient
-          import android.webkit.WebSettings
-          import android.webkit.WebView
-          import android.webkit.WebViewClient
-          import android.widget.FrameLayout
-          import android.widget.ProgressBar
-          import android.widget.Toast
-          import androidx.activity.result.contract.ActivityResultContracts
-          import androidx.appcompat.app.AppCompatActivity
-          import androidx.core.content.FileProvider
-          import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-          import java.io.File
-          import java.io.FileOutputStream
-
-          class MainActivity : AppCompatActivity() {
-
-            private lateinit var webView: WebView
-            private lateinit var swipeRefresh: SwipeRefreshLayout
-            private lateinit var progressBar: ProgressBar
-            private var filePathCallback: ValueCallback<Array<Uri>>? = null
-            private val targetUrl = "https://rohan07-king.github.io/loan-ledger/"
-
-            private val webFileChooser = registerForActivityResult(
-              ActivityResultContracts.StartActivityForResult()
-            ) { result ->
-              val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-              filePathCallback?.onReceiveValue(uris)
-              filePathCallback = null
-            }
-
-            private val jsonPickerLauncher = registerForActivityResult(
-              ActivityResultContracts.OpenDocument()
-            ) { uri: Uri? ->
-              if (uri == null) {
-                runJs("window.receiveAndroidBackupJson && window.receiveAndroidBackupJson('');")
-                return@registerForActivityResult
-              }
-              try {
-                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-                val encoded = Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-                runJs(
-                  "if(window.receiveAndroidBackupJson){" +
-                    "const bytes=Uint8Array.from(atob('$encoded'),c=>c.charCodeAt(0));" +
-                    "window.receiveAndroidBackupJson(new TextDecoder().decode(bytes));" +
-                  "}"
-                )
-              } catch (e: Exception) {
-                Toast.makeText(this, "JSON read failed", Toast.LENGTH_SHORT).show()
+            dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                google()
+                mavenCentral()
               }
             }
+            rootProject.name = "LoanTracker"
+            include ':app'
+            EOF
 
-            @SuppressLint("SetJavaScriptEnabled")
-            override fun onCreate(savedInstanceState: Bundle?) {
-              super.onCreate(savedInstanceState)
+            cat << 'EOF' > android/build.gradle
+            plugins {
+              id 'com.android.application' version '8.5.2' apply false
+              id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
+            }
+            EOF
 
-              val root = FrameLayout(this)
-              swipeRefresh = SwipeRefreshLayout(this).apply {
-                setColorSchemeColors(Color.parseColor("#0B4EA2"))
-              }
-              webView = WebView(this)
-              progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 100
-                progressTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#38BDF8"))
-                layoutParams = FrameLayout.LayoutParams(
-                  FrameLayout.LayoutParams.MATCH_PARENT,
-                  8
-                )
-              }
+            cat << 'EOF' > android/app/build.gradle
+            plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+            }
 
-              swipeRefresh.addView(webView)
-              root.addView(swipeRefresh)
-              root.addView(progressBar)
-              setContentView(root)
+            android {
+              namespace "com.loanledger.app"
+              compileSdk 34
 
-              swipeRefresh.setOnRefreshListener {
-                webView.reload()
-              }
-
-              with(webView.settings) {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                allowFileAccess = true
-                allowContentAccess = true
-                mediaPlaybackRequiresUserGesture = false
-                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+              defaultConfig {
+                applicationId "com.loanledger.app"
+                minSdk 24
+                targetSdk 34
+                versionCode 55
+                versionName "5.5"
               }
 
-              webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
-              webView.webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url: String?) {
-                  swipeRefresh.isRefreshing = false
-                }
-                override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                  return false
+              buildTypes {
+                release {
+                  minifyEnabled false
                 }
               }
 
-              webView.webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                  progressBar.progress = newProgress
-                  progressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
-                }
-
-                override fun onShowFileChooser(
-                  webView: WebView?,
-                  filePathCallback: ValueCallback<Array<Uri>>?,
-                  fileChooserParams: FileChooserParams?
-                ): Boolean {
-                  this@MainActivity.filePathCallback?.onReceiveValue(null)
-                  this@MainActivity.filePathCallback = filePathCallback
-                  return try {
-                    val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                      addCategory(Intent.CATEGORY_OPENABLE)
-                      type = "*/*"
-                    }
-                    webFileChooser.launch(intent)
-                    true
-                  } catch (e: Exception) {
-                    this@MainActivity.filePathCallback = null
-                    false
-                  }
-                }
-
-                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean = true
+              compileOptions {
+                sourceCompatibility JavaVersion.VERSION_17
+                targetCompatibility JavaVersion.VERSION_17
               }
-
-              webView.loadUrl(targetUrl)
-            }
-
-            private fun runJs(script: String) {
-              runOnUiThread { webView.evaluateJavascript(script, null) }
-            }
-
-            private fun writeBytesToLoanTrackerFolder(bytes: ByteArray, fileName: String, mimeType: String): File? {
-              return try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                  val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/loan-traker")
-                  }
-                  val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
-                  contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                }
-                val dir = File(
-                  Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                  "loan-traker"
-                )
-                if (!dir.exists()) dir.mkdirs()
-                val outFile = File(dir, fileName)
-                FileOutputStream(outFile).use { it.write(bytes) }
-                outFile
-              } catch (e: Exception) {
-                null
+              kotlinOptions {
+                jvmTarget = "17"
               }
             }
 
-            inner class AndroidBridge {
-              @android.webkit.JavascriptInterface
-              fun exportPdfBase64ToLoanTracker(base64: String, baseName: String): String {
-                return try {
-                  val cleanName = baseName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                  val fileName = if (cleanName.endsWith(".pdf", true)) cleanName else "$cleanName.pdf"
-                  val bytes = Base64.decode(base64, Base64.DEFAULT)
-                  val saved = writeBytesToLoanTrackerFolder(bytes, fileName, "application/pdf")
-                  if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
-                } catch (e: Exception) {
-                  "ERR:${e.message}"
-                }
-              }
-
-              @android.webkit.JavascriptInterface
-              fun openPdfPreview(base64: String, fileName: String) {
-                try {
-                  val safeName = if (fileName.endsWith(".pdf", true)) fileName else "$fileName.pdf"
-                  val bytes = Base64.decode(base64, Base64.DEFAULT)
-                  val file = writeBytesToLoanTrackerFolder(bytes, safeName, "application/pdf") ?: return
-                  val uri = FileProvider.getUriForFile(
-                    this@MainActivity,
-                    "${applicationContext.packageName}.fileprovider",
-                    file
-                  )
-                  val intent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "application/pdf")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                  }
-                  runOnUiThread {
-                    startActivity(Intent.createChooser(intent, "Preview PDF"))
-                  }
-                } catch (e: Exception) {
-                  runOnUiThread {
-                    Toast.makeText(this@MainActivity, "PDF preview error", Toast.LENGTH_SHORT).show()
-                  }
-                }
-              }
-
-              @android.webkit.JavascriptInterface
-              fun pickJsonBackup() {
-                runOnUiThread {
-                  jsonPickerLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                }
-              }
-
-              @android.webkit.JavascriptInterface
-              fun exportJsonToDownloads(jsonStr: String, baseName: String): String {
-                val fileName = "$baseName.json"
-                val saved = writeBytesToLoanTrackerFolder(jsonStr.toByteArray(Charsets.UTF_8), fileName, "application/json")
-                return if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
-              }
-
-              @android.webkit.JavascriptInterface
-              fun exportCsvToDownloads(csvStr: String, baseName: String): String {
-                val fileName = "$baseName.csv"
-                val saved = writeBytesToLoanTrackerFolder(csvStr.toByteArray(Charsets.UTF_8), fileName, "text/csv")
-                return if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
-              }
+            dependencies {
+              implementation "androidx.core:core-ktx:1.13.1"
+              implementation "androidx.appcompat:appcompat:1.7.0"
+              implementation "androidx.activity:activity-ktx:1.9.0"
+              implementation "androidx.swiperefreshlayout:swiperefreshlayout:1.1.0"
             }
+            EOF
 
-            @Deprecated("Deprecated in Java")
-            override fun onBackPressed() {
-              if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
-            }
-          }
-          EOF
+            cat << 'EOF' > android/app/src/main/res/values/strings.xml
+            <resources>
+              <string name="app_name">Personal Loan Ledger</string>
+            </resources>
+            EOF
 
-      - name: Setup Gradle Wrapper & Build Debug APK
+            cat << 'EOF' > android/app/src/main/res/xml/file_paths.xml
+            <?xml version="1.0" encoding="utf-8"?>
+            <paths xmlns:android="http://schemas.android.com/apk/res/android">
+              <external-path name="downloads" path="Download/" />
+            </paths>
+            EOF
+
+            cat << 'EOF' > android/app/src/main/res/values/themes.xml
+            <resources xmlns:android="http://schemas.android.com/apk/res/android">
+              <style name="Theme.LoanTracker" parent="Theme.AppCompat.Light.NoActionBar">
+                <item name="android:statusBarColor">#0B4EA2</item>
+                <item name="android:navigationBarColor">#0B4EA2</item>
+              </style>
+            </resources>
+            EOF
+
+            cat << 'EOF' > android/app/src/main/AndroidManifest.xml
+            <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
+              <application
+                android:label="@string/app_name"
+                android:theme="@style/Theme.LoanTracker"
+                android:usesCleartextTraffic="true">
+
+                <activity
+                  android:name=".MainActivity"
+                  android:exported="true"
+                  android:configChanges="orientation|screenSize|keyboardHidden">
+                  <intent-filter>
+                    <action android:name="android.intent.action.MAIN" />
+                    <category android:name="android.intent.category.LAUNCHER" />
+                  </intent-filter>
+                </activity>
+
+                <provider
+                  android:name="androidx.core.content.FileProvider"
+                  android:authorities="${applicationId}.fileprovider"
+                  android:exported="false"
+                  android:grantUriPermissions="true">
+                  <meta-data
+                    android:name="android.support.FILE_PROVIDER_PATHS"
+                    android:resource="@xml/file_paths" />
+                </provider>
+              </application>
+            </manifest>
+            EOF
+          fi
+
+      - name: Build Debug APK
         run: |
           cd android
-          gradle wrapper --gradle-version 8.7 --distribution-type bin --no-daemon
-          chmod +x ./gradlew
+          if [ ! -x ./gradlew ]; then
+            gradle wrapper --gradle-version 8.7 --distribution-type bin --no-daemon
+            chmod +x ./gradlew
+          fi
           ./gradlew assembleDebug --no-daemon
 
-      - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/Loan-Tracker-v5.5.apk
+      - name: Move & Name APK
+        run: mv android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/Loan-Tracker-v5.5.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
