@@ -1973,6 +1973,27 @@
         byId("payEmiModal").classList.remove("hidden");
       }
 
+      function savePdfViaBridge(pdfDataUri, pdfName) {
+        var bridge = window.AndroidBridge;
+        if (!bridge || !pdfDataUri) return null;
+        var b64 = pdfDataUri.split(",")[1] || "";
+        var baseName = pdfName.replace(/\.pdf$/i, "");
+        try {
+          if (typeof bridge.exportPdfBase64ToLoanTracker === "function") {
+            return bridge.exportPdfBase64ToLoanTracker(b64, baseName);
+          }
+          if (typeof bridge.exportPdfBase64ToDownloads === "function") {
+            return bridge.exportPdfBase64ToDownloads(b64, baseName);
+          }
+          if (typeof bridge.savePdfBase64 === "function") {
+            return bridge.savePdfBase64(b64, pdfName);
+          }
+        } catch (e) {
+          return null;
+        }
+        return null;
+      }
+
       function openPdfActionModal(pdfName, pdfDataUri, pdfBlob) {
         var existing = byId("pdfReadyModal");
         if (existing) existing.remove();
@@ -1985,20 +2006,65 @@
             '<div class="text-sm font-bold text-[#0B4EA2]">PDF Ready</div>' +
             '<div class="text-xs text-slate-600 break-all">' + escapeHtml(pdfName) + '</div>' +
             '<div class="flex flex-col gap-2">' +
-              '<a id="pdfDirectDl" href="' + pdfDataUri + '" download="' + escapeHtml(pdfName) + '" class="w-full py-2.5 rounded-xl bg-[#0B4EA2] text-white text-xs font-bold text-center">Download PDF</a>' +
+              '<button type="button" id="pdfDirectDlBtn" class="w-full py-2.5 rounded-xl bg-[#0B4EA2] text-white text-xs font-bold text-center">Download PDF (loan-traker)</button>' +
               '<button type="button" id="pdfShareBtn" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Share / Save to Files</button>' +
-              '<a href="' + blobUrl + '" target="_blank" class="w-full py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold text-center">Open Preview</a>' +
+              '<button type="button" id="pdfPreviewBtn" class="w-full py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold text-center">Open Preview</button>' +
               '<button type="button" id="pdfCloseModalBtn" class="w-full py-1.5 text-xs font-semibold text-slate-500">Close</button>' +
             '</div>' +
           '</div>';
         document.body.appendChild(modal);
-        byId("pdfCloseModalBtn").onclick = function () { modal.remove(); setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 1000); };
+
+        function cleanup() {
+          modal.remove();
+          setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 1000);
+        }
+
+        byId("pdfCloseModalBtn").onclick = cleanup;
+
+        byId("pdfDirectDlBtn").onclick = function () {
+          var res = savePdfViaBridge(pdfDataUri, pdfName);
+          if (typeof res === "string" && res.indexOf("OK:") === 0) {
+            showToast("Saved: " + res.slice(3));
+            return;
+          }
+          try {
+            var a = document.createElement("a");
+            a.href = pdfDataUri;
+            a.download = pdfName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            showToast("Downloading " + pdfName);
+          } catch (e) {
+            showToast("Use Share / Save to Files.");
+          }
+        };
+
+        byId("pdfPreviewBtn").onclick = function () {
+          var bridge = window.AndroidBridge;
+          if (bridge && typeof bridge.openPdfPreview === "function") {
+            try {
+              var b64 = pdfDataUri.split(",")[1] || "";
+              bridge.openPdfPreview(b64, pdfName);
+              return;
+            } catch (e) {}
+          }
+          openAttachmentViewer({ name: pdfName, type: "application/pdf", dataUrl: pdfDataUri });
+        };
+
         byId("pdfShareBtn").onclick = function () {
           try {
             var f = new File([pdfBlob], pdfName, { type: "application/pdf" });
-            if (navigator.share) navigator.share({ files: [f], title: pdfName }).catch(function () {});
-            else showToast("Use Download PDF button above.");
-          } catch (e) { showToast("Use Download PDF button above."); }
+            if (navigator.share) {
+              navigator.share({ files: [f], title: pdfName }).catch(function () {
+                showToast("Use Download PDF button above.");
+              });
+            } else {
+              showToast("Use Download PDF button above.");
+            }
+          } catch (e) {
+            showToast("Use Download PDF button above.");
+          }
         };
       }
 
@@ -2104,16 +2170,11 @@
 
             // Download / Save PDF (Android WebView safe!)
             var pdfName = fileBase + ".pdf";
-            var bridge = window.AndroidBridge;
-            if (bridge && typeof bridge.exportPdfBase64ToDownloads === "function") {
-              try {
-                var b64 = doc.output("datauristring").split(",")[1];
-                var bRes = bridge.exportPdfBase64ToDownloads(b64, fileBase);
-                if (typeof bRes === "string" && bRes.indexOf("OK:") === 0) {
-                  showToast("PDF saved: " + bRes.slice(3));
-                  return;
-                }
-              } catch (be) {}
+            var pdfDataUriNow = doc.output("datauristring");
+            var bridgeRes = savePdfViaBridge(pdfDataUriNow, pdfName);
+            if (typeof bridgeRes === "string" && bridgeRes.indexOf("OK:") === 0) {
+              showToast("PDF saved: " + bridgeRes.slice(3));
+              return;
             }
             if (bridge && typeof bridge.savePdfBase64 === "function") {
               try {
@@ -2359,11 +2420,25 @@
       }
 
       function triggerImportBackup() {
+        var bridge = window.AndroidBridge;
+        if (bridge && typeof bridge.pickJsonBackup === "function") {
+          try {
+            bridge.pickJsonBackup();
+            return;
+          } catch (e) {}
+        }
         var inp = byId("importBackupInput");
         if (!inp) return;
         inp.value = "";
         inp.click();
       }
+      window.receiveAndroidBackupJson = function (rawJsonText) {
+        if (typeof rawJsonText === "string" && rawJsonText.trim()) {
+          applyRestoredBackupText(rawJsonText);
+        } else {
+          showToast("No JSON file selected.");
+        }
+      };
 
 
       function openHomeAccountModal() {
