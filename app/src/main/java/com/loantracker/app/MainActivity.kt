@@ -1,7 +1,9 @@
 package com.loantracker.app
 
+import android.Manifest
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -20,6 +22,7 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
@@ -30,6 +33,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private var pendingAttachTarget: String = "pay"
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var startupPermissionsRequested: Boolean = false
+
+    private val requestPermissionsLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
+            // App continues normally regardless of allow/deny
+        }
 
     private val pickJsonLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -38,10 +47,12 @@ class MainActivity : AppCompatActivity() {
                 val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
                 val escaped = JSONObject.quote(text)
                 runOnUiThread {
-                    webView.evaluateJavascript(
-                        "window.receiveAndroidBackupJson && window.receiveAndroidBackupJson($escaped);",
-                        null
-                    )
+                    if (::webView.isInitialized) {
+                        webView.evaluateJavascript(
+                            "window.receiveAndroidBackupJson && window.receiveAndroidBackupJson($escaped);",
+                            null
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -142,8 +153,27 @@ class MainActivity : AppCompatActivity() {
 
             webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
             webView.loadUrl("https://rohan07-king.github.io/loan-ledger/")
+
+            requestStartupPermissionsIfNeeded()
         } catch (e: Exception) {
             Toast.makeText(this, "Startup error: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun requestStartupPermissionsIfNeeded() {
+        if (startupPermissionsRequested) return
+        startupPermissionsRequested = true
+
+        val needed = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                needed.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (needed.isNotEmpty()) {
+            requestPermissionsLauncher.launch(needed.toTypedArray())
         }
     }
 
@@ -182,7 +212,9 @@ class MainActivity : AppCompatActivity() {
                 "${JSONObject.quote(dataUrl)}, " +
                 "${JSONObject.quote(target)});"
             runOnUiThread {
-                webView.evaluateJavascript(js, null)
+                if (::webView.isInitialized) {
+                    webView.evaluateJavascript(js, null)
+                }
             }
         } catch (e: Exception) {
             runOnUiThread {
@@ -191,10 +223,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    @Deprecated("Use OnBackPressedDispatcher")
     override fun onBackPressed() {
         if (::webView.isInitialized && webView.canGoBack()) {
             webView.goBack()
         } else {
+            @Suppress("DEPRECATION")
             super.onBackPressed()
         }
     }
