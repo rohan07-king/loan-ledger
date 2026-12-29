@@ -1973,6 +1973,35 @@
         byId("payEmiModal").classList.remove("hidden");
       }
 
+      function openPdfActionModal(pdfName, pdfDataUri, pdfBlob) {
+        var existing = byId("pdfReadyModal");
+        if (existing) existing.remove();
+        var modal = document.createElement("div");
+        modal.id = "pdfReadyModal";
+        modal.className = "fixed inset-0 z-[130] bg-slate-950/60 flex items-center justify-center p-4";
+        var blobUrl = URL.createObjectURL(pdfBlob);
+        modal.innerHTML =
+          '<div class="w-full max-w-xs bg-white rounded-2xl shadow-2xl p-4 space-y-3 border border-slate-200">' +
+            '<div class="text-sm font-bold text-[#0B4EA2]">PDF Ready</div>' +
+            '<div class="text-xs text-slate-600 break-all">' + escapeHtml(pdfName) + '</div>' +
+            '<div class="flex flex-col gap-2">' +
+              '<a id="pdfDirectDl" href="' + pdfDataUri + '" download="' + escapeHtml(pdfName) + '" class="w-full py-2.5 rounded-xl bg-[#0B4EA2] text-white text-xs font-bold text-center">Download PDF</a>' +
+              '<button type="button" id="pdfShareBtn" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Share / Save to Files</button>' +
+              '<a href="' + blobUrl + '" target="_blank" class="w-full py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold text-center">Open Preview</a>' +
+              '<button type="button" id="pdfCloseModalBtn" class="w-full py-1.5 text-xs font-semibold text-slate-500">Close</button>' +
+            '</div>' +
+          '</div>';
+        document.body.appendChild(modal);
+        byId("pdfCloseModalBtn").onclick = function () { modal.remove(); setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 1000); };
+        byId("pdfShareBtn").onclick = function () {
+          try {
+            var f = new File([pdfBlob], pdfName, { type: "application/pdf" });
+            if (navigator.share) navigator.share({ files: [f], title: pdfName }).catch(function () {});
+            else showToast("Use Download PDF button above.");
+          } catch (e) { showToast("Use Download PDF button above."); }
+        };
+      }
+
       function printSummaryReport(lender) {
         var acc = state.account || {};
         var holder = acc.holderName || (currentUser && currentUser.name) || "Account Holder";
@@ -2073,18 +2102,59 @@
               });
             }
 
-            // Download PDF directly
-            var pdfBlob = doc.output("blob");
-            var pdfUrl = URL.createObjectURL(pdfBlob);
-            var a = document.createElement("a");
-            a.href = pdfUrl;
-            a.download = fileBase + ".pdf";
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(function () { URL.revokeObjectURL(pdfUrl); }, 2000);
-            showToast("PDF downloaded: " + fileBase + ".pdf");
-            return;
+            // Download / Save PDF (Android WebView safe!)
+            var pdfName = fileBase + ".pdf";
+            var bridge = window.AndroidBridge;
+            if (bridge && typeof bridge.exportPdfBase64ToDownloads === "function") {
+              try {
+                var b64 = doc.output("datauristring").split(",")[1];
+                var bRes = bridge.exportPdfBase64ToDownloads(b64, fileBase);
+                if (typeof bRes === "string" && bRes.indexOf("OK:") === 0) {
+                  showToast("PDF saved: " + bRes.slice(3));
+                  return;
+                }
+              } catch (be) {}
+            }
+            if (bridge && typeof bridge.savePdfBase64 === "function") {
+              try {
+                var b64s = doc.output("datauristring").split(",")[1];
+                bridge.savePdfBase64(b64s, pdfName);
+                showToast("PDF saved: " + pdfName);
+                return;
+              } catch (be2) {}
+            }
+
+            // Standard jsPDF save (works in Chrome / Desktop / modern browsers)
+            var isWebView = /; wv\)/.test(navigator.userAgent || "") || (!!window.AndroidBridge);
+            if (!isWebView) {
+              doc.save(pdfName);
+              showToast("PDF downloaded: " + pdfName);
+              return;
+            }
+
+            // Inside Android WebView without native PDF bridge:
+            // Show a clean in-app PDF Share / Open / Download modal (blob: URLs are blocked by WebView!)
+            try {
+              var pdfBlob = doc.output("blob");
+              var pdfDataUri = doc.output("datauristring");
+              var pdfFile = null;
+              try { pdfFile = new File([pdfBlob], pdfName, { type: "application/pdf" }); } catch (fe) {}
+
+              if (pdfFile && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+                navigator.share({ files: [pdfFile], title: pdfName }).then(function () {
+                  showToast("PDF shared / saved.");
+                }).catch(function () {
+                  openPdfActionModal(pdfName, pdfDataUri, pdfBlob);
+                });
+                return;
+              }
+              openPdfActionModal(pdfName, pdfDataUri, pdfBlob);
+              return;
+            } catch (pe) {
+              doc.save(pdfName);
+              showToast("PDF saved: " + pdfName);
+              return;
+            }
           } catch (err) {
             console.error("jsPDF failed, falling back to print:", err);
           }
@@ -2224,6 +2294,70 @@
         showToast("CSV backup downloaded.");
       }
 
+      function applyRestoredBackupText(rawText) {
+        try {
+          var cleaned = String(rawText || "").replace(/^\uFEFF/, "").trim();
+          if (!cleaned) { showToast("Empty JSON backup."); return; }
+          var parsed = JSON.parse(cleaned);
+          var rawData = (parsed && parsed.data && typeof parsed.data === "object") ? parsed.data : parsed;
+          if (!rawData || !Array.isArray(rawData.lenders)) {
+            showToast("Invalid backup JSON file.");
+            return;
+          }
+          openConfirm("Restore Backup", "Replace current data with this backup (" + rawData.lenders.length + " accounts)?", function () {
+            var prevLenders = (state && Array.isArray(state.lenders)) ? state.lenders.slice() : [];
+            state = normalizeState(rawData, currentUser);
+            try {
+              localStorage.setItem("loan_ledger_backup_" + (currentUser && currentUser.id ? currentUser.id : "guest"), JSON.stringify({
+                app: "Personal Loan & EMI Ledger",
+                version: "5.5",
+                exportedAt: new Date().toISOString(),
+                data: state
+              }));
+            } catch (e) {}
+            renderHome();
+            saveUserState(function () {
+              renderHome();
+              showToast("Backup restored (" + state.lenders.length + " accounts)!");
+            });
+            var restoredIds = {};
+            (state.lenders || []).forEach(function (l) { restoredIds[l.id] = true; });
+            prevLenders.forEach(function (oldL) {
+              if (oldL && oldL.id && !restoredIds[oldL.id]) {
+                try { deleteLenderFromCloud(oldL.id); } catch (e) {}
+              }
+            });
+          });
+        } catch (err) {
+          showToast("Could not read JSON: " + (err && err.message ? err.message : "invalid format"));
+        }
+      }
+
+      function openPasteRestoreModal() {
+        var existing = byId("pasteRestoreModal");
+        if (existing) existing.remove();
+        var modal = document.createElement("div");
+        modal.id = "pasteRestoreModal";
+        modal.className = "fixed inset-0 z-[130] bg-slate-950/60 flex items-center justify-center p-3";
+        modal.innerHTML =
+          '<div class="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-4 space-y-2.5 border border-slate-200">' +
+            '<div class="text-sm font-bold text-[#0B4EA2]">Restore JSON (Paste)</div>' +
+            '<p class="text-[11px] text-slate-500">Copy your .json backup text and paste it below:</p>' +
+            '<textarea id="pasteJsonTextarea" rows="6" placeholder='{&quot;lenders&quot;:[...]}' class="w-full p-2 rounded-lg border border-slate-300 text-[11px] font-mono focus:outline-none focus:border-[#0B4EA2]"></textarea>' +
+            '<div class="flex items-center justify-end gap-2">' +
+              '<button type="button" id="pasteRestoreCancelBtn" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">Cancel</button>' +
+              '<button type="button" id="pasteRestoreApplyBtn" class="px-4 py-1.5 rounded-lg bg-[#0B4EA2] text-white text-xs font-bold">Restore Now</button>' +
+            '</div>' +
+          '</div>';
+        document.body.appendChild(modal);
+        byId("pasteRestoreCancelBtn").onclick = function () { modal.remove(); };
+        byId("pasteRestoreApplyBtn").onclick = function () {
+          var txt = byId("pasteJsonTextarea").value || "";
+          modal.remove();
+          applyRestoredBackupText(txt);
+        };
+      }
+
       function triggerImportBackup() {
         var inp = byId("importBackupInput");
         if (!inp) return;
@@ -2351,6 +2485,7 @@
               { label: "CSV Report (Export)", action: exportCsvBackup },
               { label: "Print / PDF Report", action: function () { printSummaryReport(null); } },
               { label: "Restore JSON (Upload)", action: triggerImportBackup },
+              { label: "Restore JSON (Paste)", action: openPasteRestoreModal },
               { label: "Backup JSON (Download)", action: exportJsonBackup },
               { label: "Sync Now (Cloud)", action: function () { syncStateToCloud(function () { showToast("Synced to Firestore."); }); } },
               { label: "Log Out", danger: true, action: function () {
@@ -2643,50 +2778,23 @@
       if (importBackupInp) {
         importBackupInp.addEventListener("change", function (e) {
           var file = e.target.files && e.target.files[0];
-          if (!file) return;
-          var reader = new FileReader();
-          reader.onload = function (ev) {
-            try {
-              var rawText = String(ev.target.result || "").replace(/^\uFEFF/, "").trim();
-              var parsed = JSON.parse(rawText);
-              var rawData = (parsed && parsed.data && typeof parsed.data === "object") ? parsed.data : parsed;
-              if (!rawData || !Array.isArray(rawData.lenders)) {
-                showToast("Invalid backup JSON file.");
-                importBackupInp.value = "";
-                return;
-              }
-              openConfirm("Restore Backup", "Replace current data with this backup (" + rawData.lenders.length + " accounts)?", function () {
-                var prevLenders = (state && Array.isArray(state.lenders)) ? state.lenders.slice() : [];
-                state = normalizeState(rawData, currentUser);
-                try {
-                  localStorage.setItem("loan_ledger_backup_" + (currentUser && currentUser.id ? currentUser.id : "guest"), JSON.stringify({
-                    app: "Personal Loan & EMI Ledger",
-                    version: "5.5",
-                    exportedAt: new Date().toISOString(),
-                    data: state
-                  }));
-                } catch (e) {}
-                renderHome();
-                saveUserState(function () {
-                  renderHome();
-                  showToast("Backup restored & synced.");
-                });
-                // Remove stale cloud lenders that are not in the restored backup
-                var restoredIds = {};
-                (state.lenders || []).forEach(function (l) { restoredIds[l.id] = true; });
-                prevLenders.forEach(function (oldL) {
-                  if (oldL && oldL.id && !restoredIds[oldL.id]) {
-                    try { deleteLenderFromCloud(oldL.id); } catch (e) {}
-                  }
-                });
-                importBackupInp.value = "";
-              });
-            } catch (err) {
-              showToast("Could not read JSON backup.");
+          if (!file) { showToast("No file selected."); return; }
+          if (typeof file.text === "function") {
+            file.text().then(function (txt) {
               importBackupInp.value = "";
-            }
-          };
-          reader.readAsText(file);
+              applyRestoredBackupText(txt);
+            }).catch(function () {
+              var reader = new FileReader();
+              reader.onload = function (ev) { importBackupInp.value = ""; applyRestoredBackupText(ev.target.result); };
+              reader.onerror = function () { importBackupInp.value = ""; showToast("Failed to read file."); };
+              reader.readAsText(file);
+            });
+          } else {
+            var reader = new FileReader();
+            reader.onload = function (ev) { importBackupInp.value = ""; applyRestoredBackupText(ev.target.result); };
+            reader.onerror = function () { importBackupInp.value = ""; showToast("Failed to read file."); };
+            reader.readAsText(file);
+          }
         });
       }
 
