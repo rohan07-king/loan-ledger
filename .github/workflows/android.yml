@@ -25,6 +25,12 @@ jobs:
           mkdir -p android/app/src/main/res/xml
           mkdir -p android/app/src/main/res/values
 
+          cat << 'EOF' > android/gradle.properties
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          org.gradle.jvmargs=-Xmx2048m
+          EOF
+
           cat << 'EOF' > android/settings.gradle
           rootProject.name = "LoanTracker"
           include ':app'
@@ -223,9 +229,6 @@ jobs:
               webView.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                   if (url == null) return false
-                  if (url.startsWith("https://rohan07-king.github.io") || url.startsWith("https://loan-traker-v55.vercel.app")) {
-                    return false
-                  }
                   return false
                 }
               }
