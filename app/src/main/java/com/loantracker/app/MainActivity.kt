@@ -10,6 +10,8 @@ import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -31,7 +33,10 @@ class MainActivity : AppCompatActivity() {
                 val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
                 val escaped = org.json.JSONObject.quote(text)
                 runOnUiThread {
-                    webView.evaluateJavascript("window.receiveAndroidBackupJson && window.receiveAndroidBackupJson($escaped);", null)
+                    webView.evaluateJavascript(
+                        "window.receiveAndroidBackupJson && window.receiveAndroidBackupJson($escaped);",
+                        null
+                    )
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -43,21 +48,44 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        webView = WebView(this)
-        setContentView(webView)
+        try {
+            webView = WebView(this).apply {
+                setBackgroundColor(android.graphics.Color.parseColor("#0B4EA2"))
+            }
+            setContentView(webView)
 
-        val settings = webView.settings
-        settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
-        settings.databaseEnabled = true
-        settings.allowFileAccess = true
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            val settings = webView.settings
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.allowFileAccess = true
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
 
-        webView.webViewClient = WebViewClient()
-        webView.webChromeClient = WebChromeClient()
-        webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
+            webView.webViewClient = object : WebViewClient() {
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        runOnUiThread {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Page load error. Check internet connection.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+            }
+            webView.webChromeClient = WebChromeClient()
+            webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
 
-        webView.loadUrl("https://rohan07-king.github.io/loan-ledger/")
+            webView.loadUrl("https://rohan07-king.github.io/loan-ledger/")
+        } catch (e: Exception) {
+            Toast.makeText(this, "Startup error: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onBackPressed() {
