@@ -1873,7 +1873,6 @@
         container.innerHTML = html;
       }
 
-
       function renderAttachmentPreviews(target) {
         var list = target === "loan" ? pendingLoanAttachments : pendingPayAttachments;
         var countEl = byId(target === "loan" ? "loanAttachCount" : "payAttachCount");
@@ -2042,9 +2041,10 @@
 
         byId("pdfPreviewBtn").onclick = function () {
           var bridge = window.AndroidBridge;
+          var b64 = pdfDataUri.split(",")[1] || "";
+          cleanup();
           if (bridge && typeof bridge.openPdfPreview === "function") {
             try {
-              var b64 = pdfDataUri.split(",")[1] || "";
               bridge.openPdfPreview(b64, pdfName);
               return;
             } catch (e) {}
@@ -2169,6 +2169,7 @@
             }
 
             // Download / Save PDF (Android WebView safe!)
+            var bridge = window.AndroidBridge;
             var pdfName = fileBase + ".pdf";
             var pdfDataUriNow = doc.output("datauristring");
             var bridgeRes = savePdfViaBridge(pdfDataUriNow, pdfName);
@@ -2178,7 +2179,7 @@
             }
             if (bridge && typeof bridge.savePdfBase64 === "function") {
               try {
-                var b64s = doc.output("datauristring").split(",")[1];
+                var b64s = pdfDataUriNow.split(",")[1] || "";
                 bridge.savePdfBase64(b64s, pdfName);
                 showToast("PDF saved: " + pdfName);
                 return;
@@ -2394,31 +2395,6 @@
         }
       }
 
-      function openPasteRestoreModal() {
-        var existing = byId("pasteRestoreModal");
-        if (existing) existing.remove();
-        var modal = document.createElement("div");
-        modal.id = "pasteRestoreModal";
-        modal.className = "fixed inset-0 z-[130] bg-slate-950/60 flex items-center justify-center p-3";
-        modal.innerHTML =
-          '<div class="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-4 space-y-2.5 border border-slate-200">' +
-            '<div class="text-sm font-bold text-[#0B4EA2]">Restore JSON (Paste)</div>' +
-            '<p class="text-[11px] text-slate-500">Copy your .json backup text and paste it below:</p>' +
-            '<textarea id="pasteJsonTextarea" rows="6" placeholder="{&quot;lenders&quot;:[...]}" class="w-full p-2 rounded-lg border border-slate-300 text-[11px] font-mono focus:outline-none focus:border-[#0B4EA2]"></textarea>' +
-            '<div class="flex items-center justify-end gap-2">' +
-              '<button type="button" id="pasteRestoreCancelBtn" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">Cancel</button>' +
-              '<button type="button" id="pasteRestoreApplyBtn" class="px-4 py-1.5 rounded-lg bg-[#0B4EA2] text-white text-xs font-bold">Restore Now</button>' +
-            '</div>' +
-          '</div>';
-        document.body.appendChild(modal);
-        byId("pasteRestoreCancelBtn").onclick = function () { modal.remove(); };
-        byId("pasteRestoreApplyBtn").onclick = function () {
-          var txt = byId("pasteJsonTextarea").value || "";
-          modal.remove();
-          applyRestoredBackupText(txt);
-        };
-      }
-
       function triggerImportBackup() {
         var bridge = window.AndroidBridge;
         if (bridge && typeof bridge.pickJsonBackup === "function") {
@@ -2439,7 +2415,6 @@
           showToast("No JSON file selected.");
         }
       };
-
 
       function openHomeAccountModal() {
         var acc = state.account || {};
@@ -2872,7 +2847,6 @@
         });
       }
 
-
       var authResolved = false;
       function setAuthBusy(busy, label) {
         var btn = byId("authSubmitBtn");
@@ -2928,7 +2902,7 @@
         isPopStateNavigating = false;
       });
 
-            if (cloudEnabled && authCloud) {
+      if (cloudEnabled && authCloud) {
         authCloud.onAuthStateChanged(function (fbUser) {
           authResolved = true;
           setAuthBusy(false);
