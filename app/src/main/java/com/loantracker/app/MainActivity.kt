@@ -7,8 +7,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.util.Base64
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -19,19 +21,22 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private var pendingAttachTarget: String = "pay"
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
 
     private val pickJsonLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri == null) return@registerForActivityResult
             try {
                 val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-                val escaped = org.json.JSONObject.quote(text)
+                val escaped = JSONObject.quote(text)
                 runOnUiThread {
                     webView.evaluateJavascript(
                         "window.receiveAndroidBackupJson && window.receiveAndroidBackupJson($escaped);",
@@ -43,6 +48,36 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "Failed to read backup file", Toast.LENGTH_SHORT).show()
                 }
             }
+        }
+
+    private val pickAttachmentLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+            if (uris.isEmpty()) return@registerForActivityResult
+            val target = pendingAttachTarget.ifBlank { "pay" }
+            uris.take(4).forEach { uri ->
+                sendUriAttachmentToWeb(uri, target)
+            }
+        }
+
+    private val fileChooserLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val callback = filePathCallback ?: return@registerForActivityResult
+            filePathCallback = null
+            if (result.resultCode != RESULT_OK || result.data == null) {
+                callback.onReceiveValue(null)
+                return@registerForActivityResult
+            }
+            val data = result.data!!
+            val uris = mutableListOf<Uri>()
+            val clip = data.clipData
+            if (clip != null) {
+                for (i in 0 until clip.itemCount) {
+                    clip.getItemAt(i).uri?.let { uris.add(it) }
+                }
+            } else {
+                data.data?.let { uris.add(it) }
+            }
+            callback.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,12 +114,80 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            webView.webChromeClient = WebChromeClient()
-            webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
 
+            webView.webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    this@MainActivity.filePathCallback?.onReceiveValue(null)
+                    this@MainActivity.filePathCallback = filePathCallback
+                    return try {
+                        val intent = fileChooserParams?.createIntent()
+                            ?: Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                            }
+                        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        fileChooserLauncher.launch(intent)
+                        true
+                    } catch (e: Exception) {
+                        this@MainActivity.filePathCallback = null
+                        Toast.makeText(this@MainActivity, "File chooser unavailable", Toast.LENGTH_SHORT).show()
+                        false
+                    }
+                }
+            }
+
+            webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
             webView.loadUrl("https://rohan07-king.github.io/loan-ledger/")
         } catch (e: Exception) {
             Toast.makeText(this, "Startup error: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun getFileNameFromUri(uri: Uri): String {
+        var name = "attachment"
+        try {
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) {
+                        val fetched = cursor.getString(idx)
+                        if (!fetched.isNullOrBlank()) name = fetched
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return name
+    }
+
+    private fun sendUriAttachmentToWeb(uri: Uri, target: String) {
+        try {
+            val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+            val name = getFileNameFromUri(uri)
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return
+            if (bytes.size > 4 * 1024 * 1024) {
+                runOnUiThread {
+                    Toast.makeText(this, "$name is too large (max 4MB)", Toast.LENGTH_SHORT).show()
+                }
+                return
+            }
+            val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+            val dataUrl = "data:$mime;base64,$b64"
+            val js = "window.receiveAndroidAttachment && window.receiveAndroidAttachment(" +
+                "${JSONObject.quote(name)}, " +
+                "${JSONObject.quote(mime)}, " +
+                "${JSONObject.quote(dataUrl)}, " +
+                "${JSONObject.quote(target)});"
+            runOnUiThread {
+                webView.evaluateJavascript(js, null)
+            }
+        } catch (e: Exception) {
+            runOnUiThread {
+                Toast.makeText(this, "Failed to attach file", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -181,6 +284,30 @@ class MainActivity : AppCompatActivity() {
                     pickJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                 } catch (e: Exception) {
                     Toast.makeText(this@MainActivity, "File picker unavailable", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun pickAttachmentImage(target: String) {
+            pendingAttachTarget = target.ifBlank { "pay" }
+            runOnUiThread {
+                try {
+                    pickAttachmentLauncher.launch(arrayOf("image/*"))
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Image picker unavailable", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun pickAttachmentPdf(target: String) {
+            pendingAttachTarget = target.ifBlank { "pay" }
+            runOnUiThread {
+                try {
+                    pickAttachmentLauncher.launch(arrayOf("application/pdf"))
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "PDF picker unavailable", Toast.LENGTH_SHORT).show()
                 }
             }
         }
