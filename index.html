@@ -162,6 +162,9 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <!-- jsPDF + AutoTable for direct PDF report generation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 </head>
 <body class="antialiased bg-[#F3F6FA] text-slate-900 min-h-screen">
 
@@ -1072,7 +1075,7 @@
     </div>
   </div>
 
-  <input type="file" id="importBackupInput" accept=".json,application/json" class="hidden" />
+  <input type="file" id="importBackupInput" accept=".json,application/json,text/plain,*/*" class="hidden" />
   <input type="file" id="attachPhotoInput" accept="image/*" multiple class="hidden" />
   <input type="file" id="attachPdfInput" accept="application/pdf,.pdf" multiple class="hidden" />
 
@@ -1090,7 +1093,7 @@
     </div>
   </div>
 
-  <div id="printArea" class="hidden"></div>
+  <div id="printArea" style="display:none !important;"></div>
 
   <script>
     document.addEventListener("DOMContentLoaded", function () {
@@ -1971,35 +1974,142 @@
       }
 
       function printSummaryReport(lender) {
-        var acc = state.account || {}, area = byId("printArea");
+        var acc = state.account || {};
+        var holder = acc.holderName || (currentUser && currentUser.name) || "Account Holder";
+        var genDate = formatShortDate(todayISO());
+        var titleText = lender ? (lender.name + " - Statement") : "Personal Loan & EMI Ledger - Summary Report";
+        var fileBase = lender
+          ? (lender.name.toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_statement_" + todayISO())
+          : ("loan_ledger_summary_" + todayISO());
+
+        function pdfMoney(v) {
+          var n = Math.round(Number(v) || 0);
+          return "Rs. " + Math.abs(n).toLocaleString("en-IN");
+        }
+
+        if (window.jspdf && window.jspdf.jsPDF) {
+          try {
+            var doc = new window.jspdf.jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(16);
+            doc.setTextColor(11, 78, 162);
+            doc.text(titleText, 14, 18);
+
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(10);
+            doc.setTextColor(71, 85, 105);
+            doc.text("Account Holder: " + holder + "   |   Generated: " + genDate, 14, 25);
+
+            var startY = 32;
+            if (lender) {
+              var s = getLenderSummary(lender);
+              doc.setFont("helvetica", "bold");
+              doc.setFontSize(10);
+              doc.setTextColor(15, 23, 42);
+              doc.text(
+                "Outstanding: " + pdfMoney(s.outstanding) +
+                "   |   Monthly EMI: " + pdfMoney(s.monthlyEmi) +
+                "   |   Total Paid: " + pdfMoney(s.totalPaid),
+                14, startY
+              );
+              startY += 6;
+
+              var bodyRows = (lender.entries || []).slice().sort(function (a, b) {
+                return (b.date + b.time).localeCompare(a.date + a.time);
+              }).map(function (e) {
+                return [
+                  formatShortDate(e.date) + " " + formatTime12h(e.time),
+                  e.type === "loan" ? "Loan Amount" : "Pay Loan",
+                  String(e.note || ""),
+                  pdfMoney(e.amount)
+                ];
+              });
+
+              doc.autoTable({
+                startY: startY,
+                head: [["Date / Time", "Type", "Note", "Amount"]],
+                body: bodyRows.length ? bodyRows : [["-", "-", "No entries recorded", "Rs. 0"]],
+                theme: "grid",
+                headStyles: { fillColor: [11, 78, 162], textColor: 255, fontSize: 9 },
+                bodyStyles: { fontSize: 9, textColor: [30, 41, 59] },
+                columnStyles: { 3: { halign: "right", fontStyle: "bold" } },
+                margin: { left: 14, right: 14 }
+              });
+            } else {
+              var tLoan = 0, tPaid = 0, tEmi = 0, tOut = 0;
+              var allRows = (state.lenders || []).map(function (l) {
+                var s = getLenderSummary(l);
+                tLoan += s.totalLoan; tPaid += s.totalPaid; tEmi += s.monthlyEmi; tOut += s.outstanding;
+                return [
+                  String(l.name || "Lender"),
+                  pdfMoney(s.totalLoan),
+                  pdfMoney(s.totalPaid),
+                  pdfMoney(s.monthlyEmi),
+                  pdfMoney(s.outstanding)
+                ];
+              });
+              allRows.push(["TOTAL", pdfMoney(tLoan), pdfMoney(tPaid), pdfMoney(tEmi), pdfMoney(tOut)]);
+
+              doc.autoTable({
+                startY: startY,
+                head: [["Lender", "Total Loan", "Total Paid", "Monthly EMI", "Outstanding"]],
+                body: allRows,
+                theme: "grid",
+                headStyles: { fillColor: [11, 78, 162], textColor: 255, fontSize: 9 },
+                bodyStyles: { fontSize: 9, textColor: [30, 41, 59] },
+                columnStyles: {
+                  1: { halign: "right" },
+                  2: { halign: "right" },
+                  3: { halign: "right" },
+                  4: { halign: "right", fontStyle: "bold" }
+                },
+                didParseCell: function (data) {
+                  if (data.row.index === allRows.length - 1) {
+                    data.cell.styles.fontStyle = "bold";
+                    data.cell.styles.fillColor = [241, 245, 249];
+                  }
+                },
+                margin: { left: 14, right: 14 }
+              });
+            }
+
+            // Download PDF directly
+            var pdfBlob = doc.output("blob");
+            var pdfUrl = URL.createObjectURL(pdfBlob);
+            var a = document.createElement("a");
+            a.href = pdfUrl;
+            a.download = fileBase + ".pdf";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function () { URL.revokeObjectURL(pdfUrl); }, 2000);
+            showToast("PDF downloaded: " + fileBase + ".pdf");
+            return;
+          } catch (err) {
+            console.error("jsPDF failed, falling back to print:", err);
+          }
+        }
+
+        // Fallback if offline / jsPDF unavailable: open clean standalone print window
+        showToast("Opening print view (PDF library offline).");
+        var htmlRows = "";
         if (lender) {
-          var s = getLenderSummary(lender);
-          var rows = (lender.entries || []).slice().sort(function (a, b) { return (b.date + b.time).localeCompare(a.date + a.time); }).map(function (e) {
-            return '<tr><td style="padding:6px;border-bottom:1px solid #e2e8f0;">' + escapeHtml(formatShortDate(e.date) + ' ' + formatTime12h(e.time)) + '</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;">' + (e.type === 'loan' ? 'Loan Amount' : 'Pay Loan') + '</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;">' + escapeHtml(e.note || '') + '</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">' + formatINR(e.amount) + '</td></tr>';
+          var sF = getLenderSummary(lender);
+          htmlRows = (lender.entries || []).slice().sort(function (a, b) {
+            return (b.date + b.time).localeCompare(a.date + a.time);
+          }).map(function (e) {
+            return "<tr><td>" + escapeHtml(formatShortDate(e.date) + " " + formatTime12h(e.time)) + "</td><td>" + (e.type === "loan" ? "Loan Amount" : "Pay Loan") + "</td><td>" + escapeHtml(e.note || "") + "</td><td style='text-align:right;font-weight:700;'>" + formatINR(e.amount) + "</td></tr>";
           }).join("");
-          area.innerHTML = '<h2 style="font-size:20px;font-weight:700;margin-bottom:4px;">' + escapeHtml(lender.name) + ' — Statement</h2><div style="font-size:12px;color:#475569;margin-bottom:12px;">Account Holder: ' + escapeHtml(acc.holderName || '') + ' • Generated: ' + formatShortDate(todayISO()) + '</div><div style="margin-bottom:14px;font-size:13px;">Outstanding: <strong>' + formatINR(s.outstanding) + '</strong> | Monthly EMI: <strong>' + formatINR(s.monthlyEmi) + '</strong> | Total Paid: <strong>' + formatINR(s.totalPaid) + '</strong></div><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr><th style="text-align:left;padding:6px;border-bottom:2px solid #0B4EA2;">Date/Time</th><th style="text-align:left;padding:6px;border-bottom:2px solid #0B4EA2;">Type</th><th style="text-align:left;padding:6px;border-bottom:2px solid #0B4EA2;">Note</th><th style="text-align:right;padding:6px;border-bottom:2px solid #0B4EA2;">Amount</th></tr></thead><tbody>' + rows + '</tbody></table>';
+          var docHtml = "<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtml(titleText) + "</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}h2{color:#0B4EA2;margin:0 0 6px}table{width:100%;border-collapse:collapse;margin-top:14px;font-size:12px}th,td{padding:8px;border:1px solid #cbd5e1;text-align:left}th{background:#0B4EA2;color:#fff}</style></head><body><h2>" + escapeHtml(titleText) + "</h2><div>Account Holder: " + escapeHtml(holder) + " • Generated: " + genDate + "</div><div style='margin-top:8px'>Outstanding: <strong>" + formatINR(sF.outstanding) + "</strong> | Monthly EMI: <strong>" + formatINR(sF.monthlyEmi) + "</strong> | Total Paid: <strong>" + formatINR(sF.totalPaid) + "</strong></div><table><thead><tr><th>Date/Time</th><th>Type</th><th>Note</th><th style='text-align:right'>Amount</th></tr></thead><tbody>" + htmlRows + "</tbody></table></body></html>";
         } else {
-          var rowsAll = state.lenders.map(function (l) {
+          htmlRows = (state.lenders || []).map(function (l) {
             var s = getLenderSummary(l);
-            return '<tr><td style="padding:6px;border-bottom:1px solid #e2e8f0;">' + escapeHtml(l.name) + '</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;">' + formatINR(s.totalLoan) + '</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;">' + formatINR(s.totalPaid) + '</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;">' + formatINR(s.monthlyEmi) + '</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">' + formatINR(s.outstanding) + '</td></tr>';
+            return "<tr><td>" + escapeHtml(l.name) + "</td><td style='text-align:right'>" + formatINR(s.totalLoan) + "</td><td style='text-align:right'>" + formatINR(s.totalPaid) + "</td><td style='text-align:right'>" + formatINR(s.monthlyEmi) + "</td><td style='text-align:right;font-weight:700'>" + formatINR(s.outstanding) + "</td></tr>";
           }).join("");
-          area.innerHTML = '<h2 style="font-size:20px;font-weight:700;margin-bottom:4px;">Personal Loan &amp; EMI Ledger — Summary Report</h2><div style="font-size:12px;color:#475569;margin-bottom:12px;">Account Holder: ' + escapeHtml(acc.holderName || '') + ' • Generated: ' + formatShortDate(todayISO()) + '</div><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr><th style="text-align:left;padding:6px;border-bottom:2px solid #0B4EA2;">Lender</th><th style="text-align:right;padding:6px;border-bottom:2px solid #0B4EA2;">Total Loan</th><th style="text-align:right;padding:6px;border-bottom:2px solid #0B4EA2;">Total Paid</th><th style="text-align:right;padding:6px;border-bottom:2px solid #0B4EA2;">Monthly EMI</th><th style="text-align:right;padding:6px;border-bottom:2px solid #0B4EA2;">Outstanding</th></tr></thead><tbody>' + rowsAll + '</tbody></table>';
+          var docHtml = "<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtml(titleText) + "</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}h2{color:#0B4EA2;margin:0 0 6px}table{width:100%;border-collapse:collapse;margin-top:14px;font-size:12px}th,td{padding:8px;border:1px solid #cbd5e1;text-align:left}th{background:#0B4EA2;color:#fff}</style></head><body><h2>" + escapeHtml(titleText) + "</h2><div>Account Holder: " + escapeHtml(holder) + " • Generated: " + genDate + "</div><table><thead><tr><th>Lender</th><th style='text-align:right'>Total Loan</th><th style='text-align:right'>Total Paid</th><th style='text-align:right'>Monthly EMI</th><th style='text-align:right'>Outstanding</th></tr></thead><tbody>" + htmlRows + "</tbody></table></body></html>";
         }
-        area.classList.remove("hidden");
-        area.style.display = "block";
-        var cleaned = false;
-        function cleanupPrint() {
-          if (cleaned) return;
-          cleaned = true;
-          area.classList.add("hidden");
-          area.style.display = "";
-          window.removeEventListener("afterprint", cleanupPrint);
-        }
-        window.addEventListener("afterprint", cleanupPrint);
-        setTimeout(function () {
-          try { window.print(); } catch (e) { showToast("Print dialog blocked on this device."); cleanupPrint(); }
-        }, 120);
-        setTimeout(cleanupPrint, 15000);
+        var win = window.open("", "_blank");
+        if (win) { win.document.write(docHtml); win.document.close(); setTimeout(function () { win.print(); }, 250); }
       }
 
       function buildIcsEventsForLoans(lenderName, loans) {
