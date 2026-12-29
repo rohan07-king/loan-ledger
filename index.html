@@ -126,19 +126,36 @@
     }
 
     @media print {
-      body * {
-        visibility: hidden;
+      @page {
+        size: A4 portrait;
+        margin: 12mm;
+      }
+      html, body {
+        background: #FFFFFF !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        height: auto !important;
+        overflow: visible !important;
+      }
+      body > *:not(#printArea) {
+        display: none !important;
       }
       #printArea, #printArea * {
-        visibility: visible;
+        visibility: visible !important;
       }
       #printArea {
-        position: fixed;
-        inset: 0;
-        background: #FFFFFF;
-        padding: 20px;
-        z-index: 99999;
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        background: #FFFFFF !important;
+        color: #0F172A !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
       }
+      table { page-break-inside: auto; }
+      tr { page-break-inside: avoid; page-break-after: auto; }
+      thead { display: table-header-group; }
     }
   </style>
   <!-- Firebase Compat SDK (Auth + Firestore Subcollection Sync) -->
@@ -1968,8 +1985,21 @@
           }).join("");
           area.innerHTML = '<h2 style="font-size:20px;font-weight:700;margin-bottom:4px;">Personal Loan &amp; EMI Ledger — Summary Report</h2><div style="font-size:12px;color:#475569;margin-bottom:12px;">Account Holder: ' + escapeHtml(acc.holderName || '') + ' • Generated: ' + formatShortDate(todayISO()) + '</div><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr><th style="text-align:left;padding:6px;border-bottom:2px solid #0B4EA2;">Lender</th><th style="text-align:right;padding:6px;border-bottom:2px solid #0B4EA2;">Total Loan</th><th style="text-align:right;padding:6px;border-bottom:2px solid #0B4EA2;">Total Paid</th><th style="text-align:right;padding:6px;border-bottom:2px solid #0B4EA2;">Monthly EMI</th><th style="text-align:right;padding:6px;border-bottom:2px solid #0B4EA2;">Outstanding</th></tr></thead><tbody>' + rowsAll + '</tbody></table>';
         }
-        area.classList.remove("hidden"); window.print();
-        setTimeout(function () { area.classList.add("hidden"); }, 500);
+        area.classList.remove("hidden");
+        area.style.display = "block";
+        var cleaned = false;
+        function cleanupPrint() {
+          if (cleaned) return;
+          cleaned = true;
+          area.classList.add("hidden");
+          area.style.display = "";
+          window.removeEventListener("afterprint", cleanupPrint);
+        }
+        window.addEventListener("afterprint", cleanupPrint);
+        setTimeout(function () {
+          try { window.print(); } catch (e) { showToast("Print dialog blocked on this device."); cleanupPrint(); }
+        }, 120);
+        setTimeout(cleanupPrint, 15000);
       }
 
       function buildIcsEventsForLoans(lenderName, loans) {
@@ -2507,21 +2537,43 @@
           var reader = new FileReader();
           reader.onload = function (ev) {
             try {
-              var parsed = JSON.parse(String(ev.target.result || ""));
+              var rawText = String(ev.target.result || "").replace(/^\uFEFF/, "").trim();
+              var parsed = JSON.parse(rawText);
               var rawData = (parsed && parsed.data && typeof parsed.data === "object") ? parsed.data : parsed;
               if (!rawData || !Array.isArray(rawData.lenders)) {
                 showToast("Invalid backup JSON file.");
+                importBackupInp.value = "";
                 return;
               }
               openConfirm("Restore Backup", "Replace current data with this backup (" + rawData.lenders.length + " accounts)?", function () {
+                var prevLenders = (state && Array.isArray(state.lenders)) ? state.lenders.slice() : [];
                 state = normalizeState(rawData, currentUser);
+                try {
+                  localStorage.setItem("loan_ledger_backup_" + (currentUser && currentUser.id ? currentUser.id : "guest"), JSON.stringify({
+                    app: "Personal Loan & EMI Ledger",
+                    version: "5.5",
+                    exportedAt: new Date().toISOString(),
+                    data: state
+                  }));
+                } catch (e) {}
+                renderHome();
                 saveUserState(function () {
                   renderHome();
                   showToast("Backup restored & synced.");
                 });
+                // Remove stale cloud lenders that are not in the restored backup
+                var restoredIds = {};
+                (state.lenders || []).forEach(function (l) { restoredIds[l.id] = true; });
+                prevLenders.forEach(function (oldL) {
+                  if (oldL && oldL.id && !restoredIds[oldL.id]) {
+                    try { deleteLenderFromCloud(oldL.id); } catch (e) {}
+                  }
+                });
+                importBackupInp.value = "";
               });
             } catch (err) {
               showToast("Could not read JSON backup.");
+              importBackupInp.value = "";
             }
           };
           reader.readAsText(file);
