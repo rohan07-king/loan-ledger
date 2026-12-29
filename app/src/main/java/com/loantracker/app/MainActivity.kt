@@ -1,6 +1,5 @@
-package com.loanledger.app
+package com.loantracker.app
 
-import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -10,13 +9,11 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.JavascriptInterface
-import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
-import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
@@ -25,183 +22,139 @@ import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
 
-  private lateinit var webView: WebView
-  private var filePathCallback: ValueCallback<Array<Uri>>? = null
-  private val targetUrl = "https://rohan07-king.github.io/loan-ledger/"
+    private lateinit var webView: WebView
 
-  private val webFileChooser = registerForActivityResult(
-    ActivityResultContracts.StartActivityForResult()
-  ) { result ->
-    val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-    filePathCallback?.onReceiveValue(uris)
-    filePathCallback = null
-  }
-
-  private val jsonPickerLauncher = registerForActivityResult(
-    ActivityResultContracts.OpenDocument()
-  ) { uri: Uri? ->
-    if (uri == null) {
-      runJs("window.receiveAndroidBackupJson && window.receiveAndroidBackupJson('');")
-      return@registerForActivityResult
-    }
-    try {
-      val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-      val encoded = Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-      runJs(
-        "if(window.receiveAndroidBackupJson){" +
-          "const bytes=Uint8Array.from(atob('" + encoded + "'),c=>c.charCodeAt(0));" +
-          "window.receiveAndroidBackupJson(new TextDecoder().decode(bytes));" +
-        "}"
-      )
-    } catch (_: Exception) {
-      Toast.makeText(this, "JSON read failed", Toast.LENGTH_SHORT).show()
-    }
-  }
-
-  @SuppressLint("SetJavaScriptEnabled")
-  override fun onCreate(savedInstanceState: Bundle?) {
-    super.onCreate(savedInstanceState)
-    webView = WebView(this)
-    setContentView(webView)
-
-    with(webView.settings) {
-      javaScriptEnabled = true
-      domStorageEnabled = true
-      databaseEnabled = true
-      allowFileAccess = true
-      allowContentAccess = true
-      mediaPlaybackRequiresUserGesture = false
-      mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-    }
-
-    webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
-    webView.webViewClient = object : WebViewClient() {
-      override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean = false
-    }
-
-    webView.webChromeClient = object : WebChromeClient() {
-      override fun onShowFileChooser(
-        webView: WebView?,
-        filePathCallback: ValueCallback<Array<Uri>>?,
-        fileChooserParams: FileChooserParams?
-      ): Boolean {
-        this@MainActivity.filePathCallback?.onReceiveValue(null)
-        this@MainActivity.filePathCallback = filePathCallback
-        return try {
-          val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-          }
-          webFileChooser.launch(intent)
-          true
-        } catch (_: Exception) {
-          this@MainActivity.filePathCallback = null
-          false
+    private val pickJsonLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri == null) return@registerForActivityResult
+            try {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                val escaped = org.json.JSONObject.quote(text)
+                runOnUiThread {
+                    webView.evaluateJavascript("window.receiveAndroidBackupJson && window.receiveAndroidBackupJson($escaped);", null)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Failed to read backup file", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
-      }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        webView = WebView(this)
+        setContentView(webView)
+
+        val settings = webView.settings
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.databaseEnabled = true
+        settings.allowFileAccess = true
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+
+        webView.webViewClient = WebViewClient()
+        webView.webChromeClient = WebChromeClient()
+        webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
+
+        webView.loadUrl("https://rohan07-king.github.io/loan-ledger/")
     }
 
-    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-      override fun handleOnBackPressed() {
-        webView.evaluateJavascript(
-          "(function(){const m=document.querySelector('.modal.open,.modal.show,[data-modal-open=\"true\"]');if(m){m.dispatchEvent(new Event('close'));return 'MODAL';}return 'NONE';})()"
-        ) { res ->
-          if (res != null && res.contains("MODAL")) return@evaluateJavascript
-          if (webView.canGoBack()) {
+    override fun onBackPressed() {
+        if (::webView.isInitialized && webView.canGoBack()) {
             webView.goBack()
-          } else {
-            isEnabled = false
-            onBackPressedDispatcher.onBackPressed()
-          }
+        } else {
+            super.onBackPressed()
         }
-      }
-    })
+    }
 
-    webView.loadUrl(targetUrl)
-  }
-
-  private fun runJs(script: String) {
-    runOnUiThread { webView.evaluateJavascript(script, null) }
-  }
-
-  private fun writeBytesToLoanTrackerFolder(bytes: ByteArray, fileName: String, mimeType: String): File? {
-    return try {
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        val values = ContentValues().apply {
-          put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-          put(MediaStore.Downloads.MIME_TYPE, mimeType)
-          put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/loan-traker")
+    private fun saveBytesToDownloads(bytes: ByteArray, fileName: String, mimeType: String): String {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/loan-traker")
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return "ERR:uri"
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return "ERR:stream"
+                "OK:Downloads/loan-traker/$fileName"
+            } else {
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "loan-traker")
+                if (!dir.exists()) dir.mkdirs()
+                val file = File(dir, fileName)
+                FileOutputStream(file).use { it.write(bytes) }
+                "OK:${file.absolutePath}"
+            }
+        } catch (e: Exception) {
+            "ERR:${e.message}"
         }
-        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
-        contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-      }
-      val dir = File(
-        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-        "loan-traker"
-      )
-      if (!dir.exists()) dir.mkdirs()
-      val outFile = File(dir, fileName)
-      FileOutputStream(outFile).use { it.write(bytes) }
-      outFile
-    } catch (_: Exception) {
-      null
-    }
-  }
-
-  inner class AndroidBridge {
-    @JavascriptInterface
-    fun exportPdfBase64ToLoanTracker(base64: String, baseName: String): String {
-      return try {
-        val cleanName = baseName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-        val fileName = if (cleanName.endsWith(".pdf", true)) cleanName else "$cleanName.pdf"
-        val bytes = Base64.decode(base64, Base64.DEFAULT)
-        val saved = writeBytesToLoanTrackerFolder(bytes, fileName, "application/pdf")
-        if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
-      } catch (e: Exception) {
-        "ERR:${e.message}"
-      }
     }
 
-    @JavascriptInterface
-    fun openPdfPreview(base64: String, fileName: String) {
-      try {
-        val safeName = if (fileName.endsWith(".pdf", true)) fileName else "$fileName.pdf"
-        val bytes = Base64.decode(base64, Base64.DEFAULT)
-        val file = writeBytesToLoanTrackerFolder(bytes, safeName, "application/pdf") ?: return
-        val uri = FileProvider.getUriForFile(
-          this@MainActivity,
-          "${applicationContext.packageName}.fileprovider",
-          file
-        )
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-          setDataAndType(uri, "application/pdf")
-          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    inner class AndroidBridge {
+
+        @JavascriptInterface
+        fun exportJsonToDownloads(jsonStr: String, baseName: String): String {
+            val safe = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            return saveBytesToDownloads(jsonStr.toByteArray(Charsets.UTF_8), "$safe.json", "application/json")
         }
-        runOnUiThread { startActivity(Intent.createChooser(intent, "Preview PDF")) }
-      } catch (_: Exception) {
-        runOnUiThread { Toast.makeText(this@MainActivity, "PDF preview error", Toast.LENGTH_SHORT).show() }
-      }
-    }
 
-    @JavascriptInterface
-    fun pickJsonBackup() {
-      runOnUiThread {
-        jsonPickerLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-      }
-    }
+        @JavascriptInterface
+        fun exportCsvToDownloads(csvStr: String, baseName: String): String {
+            val safe = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            return saveBytesToDownloads(csvStr.toByteArray(Charsets.UTF_8), "$safe.csv", "text/csv")
+        }
 
-    @JavascriptInterface
-    fun exportJsonToDownloads(jsonStr: String, baseName: String): String {
-      val fileName = "$baseName.json"
-      val saved = writeBytesToLoanTrackerFolder(jsonStr.toByteArray(Charsets.UTF_8), fileName, "application/json")
-      return if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
-    }
+        @JavascriptInterface
+        fun exportPdfBase64ToLoanTracker(base64Data: String, baseName: String): String {
+            val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+            val safe = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            return saveBytesToDownloads(bytes, "$safe.pdf", "application/pdf")
+        }
 
-    @JavascriptInterface
-    fun exportCsvToDownloads(csvStr: String, baseName: String): String {
-      val fileName = "$baseName.csv"
-      val saved = writeBytesToLoanTrackerFolder(csvStr.toByteArray(Charsets.UTF_8), fileName, "text/csv")
-      return if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
+        @JavascriptInterface
+        fun savePdfBase64(base64Data: String, fileName: String): String {
+            val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+            val safe = if (fileName.endsWith(".pdf", true)) fileName else "$fileName.pdf"
+            return saveBytesToDownloads(bytes, safe, "application/pdf")
+        }
+
+        @JavascriptInterface
+        fun openPdfPreview(base64Data: String, fileName: String) {
+            runOnUiThread {
+                try {
+                    val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+                    val cacheDir = File(cacheDir, "pdfs").apply { if (!exists()) mkdirs() }
+                    val safe = if (fileName.endsWith(".pdf", true)) fileName else "$fileName.pdf"
+                    val outFile = File(cacheDir, safe)
+                    FileOutputStream(outFile).use { it.write(bytes) }
+
+                    val uri = FileProvider.getUriForFile(
+                        this@MainActivity,
+                        "${packageName}.fileprovider",
+                        outFile
+                    )
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/pdf")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(intent, "Open PDF"))
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Cannot open PDF preview", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun pickJsonBackup() {
+            runOnUiThread {
+                try {
+                    pickJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "File picker unavailable", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
-  }
 }
