@@ -1,81 +1,365 @@
 name: Build Android APK
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Generate Launcher Icons from icon-512.png
-        run: |
-          if [ -f icon-512.png ]; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
-            mkdir -p app/src/main/res/mipmap-mdpi app/src/main/res/mipmap-hdpi app/src/main/res/mipmap-xhdpi app/src/main/res/mipmap-xxhdpi app/src/main/res/mipmap-xxxhdpi
-            convert icon-512.png -resize 48x48 app/src/main/res/mipmap-mdpi/ic_launcher.png
-            convert icon-512.png -resize 72x72 app/src/main/res/mipmap-hdpi/ic_launcher.png
-            convert icon-512.png -resize 96x96 app/src/main/res/mipmap-xhdpi/ic_launcher.png
-            convert icon-512.png -resize 144x144 app/src/main/res/mipmap-xxhdpi/ic_launcher.png
-            convert icon-512.png -resize 192x192 app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-          fi
-
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Accept Android SDK Licenses
+      - name: Setup Android Project & WebView Bridge
         run: |
-          export ANDROID_HOME=/usr/local/lib/android/sdk
-          mkdir -p "$ANDROID_HOME/licenses"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-34" "build-tools;34.0.0" >/dev/null 2>&1 || true
+          mkdir -p android/app/src/main/java/com/loanledger/app
+          mkdir -p android/app/src/main/res/xml
+          mkdir -p android/app/src/main/res/values
 
-      - name: Decode Release Keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          cat << 'EOF' > android/settings.gradle
+          rootProject.name = "LoanTracker"
+          include ':app'
+          EOF
+
+          cat << 'EOF' > android/build.gradle
+          buildscript {
+            repositories {
+              google()
+              mavenCentral()
+            }
+            dependencies {
+              classpath 'com.android.tools.build:gradle:8.2.2'
+              classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.22'
+            }
+          }
+          allprojects {
+            repositories {
+              google()
+              mavenCentral()
+            }
+          }
+          EOF
+
+          cat << 'EOF' > android/app/build.gradle
+          plugins {
+            id 'com.android.application'
+            id 'org.jetbrains.kotlin.android'
+          }
+
+          android {
+            namespace "com.loanledger.app"
+            compileSdk 34
+
+            defaultConfig {
+              applicationId "com.loanledger.app"
+              minSdk 24
+              targetSdk 34
+              versionCode 55
+              versionName "5.5"
+            }
+
+            buildTypes {
+              release {
+                minifyEnabled false
+              }
+            }
+
+            compileOptions {
+              sourceCompatibility JavaVersion.VERSION_17
+              targetCompatibility JavaVersion.VERSION_17
+            }
+            kotlinOptions {
+              jvmTarget = "17"
+            }
+          }
+
+          dependencies {
+            implementation "androidx.core:core-ktx:1.12.0"
+            implementation "androidx.appcompat:appcompat:1.6.1"
+            implementation "androidx.activity:activity-ktx:1.8.2"
+          }
+          EOF
+
+          cat << 'EOF' > android/app/src/main/res/values/strings.xml
+          <resources>
+            <string name="app_name">Personal Loan Ledger</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' > android/app/src/main/res/xml/file_paths.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths xmlns:android="http://schemas.android.com/apk/res/android">
+            <external-path name="downloads" path="Download/" />
+          </paths>
+          EOF
+
+          cat << 'EOF' > android/app/src/main/res/values/themes.xml
+          <resources xmlns:android="http://schemas.android.com/apk/res/android">
+            <style name="Theme.LoanTracker" parent="Theme.AppCompat.Light.NoActionBar">
+              <item name="android:statusBarColor">#0B4EA2</item>
+            </style>
+          </resources>
+          EOF
+
+          cat << 'EOF' > android/app/src/main/AndroidManifest.xml
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET" />
+            <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
+            <application
+              android:label="@string/app_name"
+              android:theme="@style/Theme.LoanTracker"
+              android:usesCleartextTraffic="true">
+
+              <activity
+                android:name=".MainActivity"
+                android:exported="true"
+                android:configChanges="orientation|screenSize|keyboardHidden">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                </intent-filter>
+              </activity>
+
+              <provider
+                android:name="androidx.core.content.FileProvider"
+                android:authorities="${applicationId}.fileprovider"
+                android:exported="false"
+                android:grantUriPermissions="true">
+                <meta-data
+                  android:name="android.support.FILE_PROVIDER_PATHS"
+                  android:resource="@xml/file_paths" />
+              </provider>
+            </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > android/app/src/main/java/com/loanledger/app/MainActivity.kt
+          package com.loanledger.app
+
+          import android.annotation.SuppressLint
+          import android.content.ContentValues
+          import android.content.Intent
+          import android.net.Uri
+          import android.os.Build
+          import android.os.Bundle
+          import android.os.Environment
+          import android.provider.MediaStore
+          import android.util.Base64
+          import android.webkit.ConsoleMessage
+          import android.webkit.ValueCallback
+          import android.webkit.WebChromeClient
+          import android.webkit.WebSettings
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import android.widget.Toast
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.core.content.FileProvider
+          import java.io.File
+          import java.io.FileOutputStream
+
+          class MainActivity : AppCompatActivity() {
+
+            private lateinit var webView: WebView
+            private var filePathCallback: ValueCallback<Array<Uri>>? = null
+            private val targetUrl = "https://rohan07-king.github.io/loan-ledger/"
+
+            private val webFileChooser = registerForActivityResult(
+              ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+              val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+              filePathCallback?.onReceiveValue(uris)
+              filePathCallback = null
+            }
+
+            private val jsonPickerLauncher = registerForActivityResult(
+              ActivityResultContracts.OpenDocument()
+            ) { uri: Uri? ->
+              if (uri == null) {
+                runJs("window.receiveAndroidBackupJson && window.receiveAndroidBackupJson('');")
+                return@registerForActivityResult
+              }
+              try {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                val encoded = Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+                runJs(
+                  "if(window.receiveAndroidBackupJson){" +
+                    "const bytes=Uint8Array.from(atob('$encoded'),c=>c.charCodeAt(0));" +
+                    "window.receiveAndroidBackupJson(new TextDecoder().decode(bytes));" +
+                  "}"
+                )
+              } catch (e: Exception) {
+                Toast.makeText(this, "JSON read failed", Toast.LENGTH_SHORT).show()
+              }
+            }
+
+            @SuppressLint("SetJavaScriptEnabled")
+            override fun onCreate(savedInstanceState: Bundle?) {
+              super.onCreate(savedInstanceState)
+              webView = WebView(this)
+              setContentView(webView)
+
+              with(webView.settings) {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                allowFileAccess = true
+                allowContentAccess = true
+                mediaPlaybackRequiresUserGesture = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+              }
+
+              webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
+              webView.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                  if (url == null) return false
+                  if (url.startsWith("https://rohan07-king.github.io") || url.startsWith("https://loan-traker-v55.vercel.app")) {
+                    return false
+                  }
+                  return false
+                }
+              }
+
+              webView.webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                  webView: WebView?,
+                  filePathCallback: ValueCallback<Array<Uri>>?,
+                  fileChooserParams: FileChooserParams?
+                ): Boolean {
+                  this@MainActivity.filePathCallback?.onReceiveValue(null)
+                  this@MainActivity.filePathCallback = filePathCallback
+                  return try {
+                    val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                      addCategory(Intent.CATEGORY_OPENABLE)
+                      type = "*/*"
+                    }
+                    webFileChooser.launch(intent)
+                    true
+                  } catch (e: Exception) {
+                    this@MainActivity.filePathCallback = null
+                    false
+                  }
+                }
+
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean = true
+              }
+
+              webView.loadUrl(targetUrl)
+            }
+
+            private fun runJs(script: String) {
+              runOnUiThread { webView.evaluateJavascript(script, null) }
+            }
+
+            private fun writeBytesToLoanTrackerFolder(bytes: ByteArray, fileName: String, mimeType: String): File? {
+              return try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                  val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/loan-traker")
+                  }
+                  val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+                  contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                }
+                val dir = File(
+                  Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                  "loan-traker"
+                )
+                if (!dir.exists()) dir.mkdirs()
+                val outFile = File(dir, fileName)
+                FileOutputStream(outFile).use { it.write(bytes) }
+                outFile
+              } catch (e: Exception) {
+                null
+              }
+            }
+
+            inner class AndroidBridge {
+              @android.webkit.JavascriptInterface
+              fun exportPdfBase64ToLoanTracker(base64: String, baseName: String): String {
+                return try {
+                  val cleanName = baseName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                  val fileName = if (cleanName.endsWith(".pdf", true)) cleanName else "$cleanName.pdf"
+                  val bytes = Base64.decode(base64, Base64.DEFAULT)
+                  val saved = writeBytesToLoanTrackerFolder(bytes, fileName, "application/pdf")
+                  if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
+                } catch (e: Exception) {
+                  "ERR:${e.message}"
+                }
+              }
+
+              @android.webkit.JavascriptInterface
+              fun openPdfPreview(base64: String, fileName: String) {
+                try {
+                  val safeName = if (fileName.endsWith(".pdf", true)) fileName else "$fileName.pdf"
+                  val bytes = Base64.decode(base64, Base64.DEFAULT)
+                  val file = writeBytesToLoanTrackerFolder(bytes, safeName, "application/pdf") ?: return
+                  val uri = FileProvider.getUriForFile(
+                    this@MainActivity,
+                    "${applicationContext.packageName}.fileprovider",
+                    file
+                  )
+                  val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/pdf")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                  }
+                  runOnUiThread {
+                    startActivity(Intent.createChooser(intent, "Preview PDF"))
+                  }
+                } catch (e: Exception) {
+                  runOnUiThread {
+                    Toast.makeText(this@MainActivity, "PDF preview error", Toast.LENGTH_SHORT).show()
+                  }
+                }
+              }
+
+              @android.webkit.JavascriptInterface
+              fun pickJsonBackup() {
+                runOnUiThread {
+                  jsonPickerLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                }
+              }
+
+              @android.webkit.JavascriptInterface
+              fun exportJsonToDownloads(jsonStr: String, baseName: String): String {
+                val fileName = "$baseName.json"
+                val saved = writeBytesToLoanTrackerFolder(jsonStr.toByteArray(Charsets.UTF_8), fileName, "application/json")
+                return if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
+              }
+
+              @android.webkit.JavascriptInterface
+              fun exportCsvToDownloads(csvStr: String, baseName: String): String {
+                val fileName = "$baseName.csv"
+                val saved = writeBytesToLoanTrackerFolder(csvStr.toByteArray(Charsets.UTF_8), fileName, "text/csv")
+                return if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
+              }
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun onBackPressed() {
+              if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
+            }
+          }
+          EOF
+
+      - name: Build Debug APK
         run: |
-          mkdir -p app/keystore
-          echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > app/keystore/release.jks
+          cd android
+          gradle assembleDebug --no-daemon
 
-      - name: Build Signed Release APK
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          export ANDROID_HOME=/usr/local/lib/android/sdk
-          export ORG_GRADLE_PROJECT_RELEASE_STORE_FILE="$(pwd)/app/keystore/release.jks"
-          export ORG_GRADLE_PROJECT_RELEASE_STORE_PASSWORD="$KEYSTORE_PASSWORD"
-          export ORG_GRADLE_PROJECT_RELEASE_KEY_ALIAS="$KEY_ALIAS"
-          export ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD="$KEY_PASSWORD"
-          if [ ! -f ./gradlew ]; then
-            gradle wrapper --gradle-version 8.7 --distribution-type bin || true
-          fi
-          chmod +x ./gradlew 2>/dev/null || true
-          if [ -f ./gradlew ]; then
-            ./gradlew assembleRelease --no-daemon --stacktrace
-          else
-            gradle assembleRelease --no-daemon --stacktrace
-          fi
-
-      - name: Rename Release APK
-        run: |
-          for f in app/build/outputs/apk/release/*.apk; do
-            [ -f "$f" ] || continue
-            mv "$f" "app/build/outputs/apk/release/Loan-Tracker-v5.5.apk"
-          done
-
-      - name: Upload Signed Release APK
-        if: always()
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Loan-Tracker-v5.5-apk
-          path: app/build/outputs/apk/release/Loan-Tracker-v5.5.apk
-          if-no-files-found: ignore
+          path: android/app/build/outputs/apk/debug/app-debug.apk
