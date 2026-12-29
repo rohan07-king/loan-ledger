@@ -1738,8 +1738,14 @@
         byId("detailMetaLine").textContent = s.activeCount + " active • " + s.closedCount + " closed • Monthly EMI: " + formatINR(s.monthlyEmi);
         byId("detailLoansCount").textContent = lender.loans.length + (lender.loans.length === 1 ? " loan" : " loans");
 
-        var activeLoans = lender.loans.filter(function (ln) { return !isLoanClosed(ln); });
-        var closedLoans = lender.loans.filter(function (ln) { return isLoanClosed(ln); });
+        var sortLoansNewestFirst = function (a, b) {
+          var ca = Number(a.createdAt) || 0;
+          var cb = Number(b.createdAt) || 0;
+          if (cb !== ca) return cb - ca;
+          return String(b.label || "").localeCompare(String(a.label || ""), undefined, { numeric: true });
+        };
+        var activeLoans = lender.loans.filter(function (ln) { return !isLoanClosed(ln); }).sort(sortLoansNewestFirst);
+        var closedLoans = lender.loans.filter(function (ln) { return isLoanClosed(ln); }).sort(sortLoansNewestFirst);
         var activeEl = byId("detailActiveLoansList");
 
         if (!activeLoans.length) {
