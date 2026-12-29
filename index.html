@@ -1146,8 +1146,8 @@
   </div>
 
   <input type="file" id="importBackupInput" accept=".json,application/json,text/plain,*/*" class="hidden" />
-  <input type="file" id="attachPhotoInput" accept="image/*" multiple style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;" />
-  <input type="file" id="attachPdfInput" accept="application/pdf,.pdf" multiple style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;" />
+  <input type="file" id="attachPhotoInput" accept="image/*" multiple class="hidden" />
+  <input type="file" id="attachPdfInput" accept="application/pdf,.pdf" multiple class="hidden" />
 
   <!-- Attachment Viewer Modal -->
   <div id="attachmentViewerModal" class="fixed inset-0 z-[115] hidden bg-slate-950/75 backdrop-blur-[2px] flex items-center justify-center p-3">
@@ -2740,20 +2740,32 @@
         var attachBtn = target.closest("[data-attach-target]");
         if (attachBtn) {
           e.preventDefault();
+          e.stopPropagation();
           currentAttachTarget = attachBtn.getAttribute("data-attach-target") || "pay";
           var kind = attachBtn.getAttribute("data-attach-kind") || "image";
           var bridge = window.AndroidBridge;
-          if (bridge && kind === "pdf" && typeof bridge.pickAttachmentPdf === "function") {
-            try { bridge.pickAttachmentPdf(currentAttachTarget); return; } catch (err) {}
-          }
-          if (bridge && kind === "image" && typeof bridge.pickAttachmentImage === "function") {
-            try { bridge.pickAttachmentImage(currentAttachTarget); return; } catch (err) {}
+          if (bridge) {
+            try {
+              if (kind === "pdf" && typeof bridge.pickAttachmentPdf === "function") { bridge.pickAttachmentPdf(currentAttachTarget); return; }
+              if (kind === "pdf" && typeof bridge.pickPdf === "function") { bridge.pickPdf(currentAttachTarget); return; }
+              if (kind === "image" && typeof bridge.pickAttachmentImage === "function") { bridge.pickAttachmentImage(currentAttachTarget); return; }
+              if (kind === "image" && typeof bridge.pickImage === "function") { bridge.pickImage(currentAttachTarget); return; }
+            } catch (err) {}
           }
           var inp = byId(kind === "pdf" ? "attachPdfInput" : "attachPhotoInput");
           if (inp) {
             try { inp.value = ""; } catch (err) {}
-            inp.focus();
-            inp.click();
+            setTimeout(function () {
+              try {
+                if (typeof inp.showPicker === "function") {
+                  inp.showPicker();
+                } else {
+                  inp.click();
+                }
+              } catch (err) {
+                try { inp.click(); } catch (e2) { showToast("File picker not supported here."); }
+              }
+            }, 0);
           }
           return;
         }
@@ -2973,9 +2985,17 @@
       byId("firstDueDateInput").addEventListener("change", function () { rebuildMonthlyDueDatesList([]); });
 
       var attachPhotoInp = byId("attachPhotoInput");
-      if (attachPhotoInp) attachPhotoInp.addEventListener("change", function (e) { handleAttachmentFiles(e.target.files, currentAttachTarget); });
+      if (attachPhotoInp) attachPhotoInp.addEventListener("change", function (e) {
+        var files = e.target.files;
+        handleAttachmentFiles(files, currentAttachTarget);
+        try { e.target.value = ""; } catch (err) {}
+      });
       var attachPdfInp = byId("attachPdfInput");
-      if (attachPdfInp) attachPdfInp.addEventListener("change", function (e) { handleAttachmentFiles(e.target.files, currentAttachTarget); });
+      if (attachPdfInp) attachPdfInp.addEventListener("change", function (e) {
+        var files = e.target.files;
+        handleAttachmentFiles(files, currentAttachTarget);
+        try { e.target.value = ""; } catch (err) {}
+      });
       var importBackupInp = byId("importBackupInput");
       if (importBackupInp) {
         importBackupInp.addEventListener("change", function (e) {
