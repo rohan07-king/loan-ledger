@@ -1,536 +1,90 @@
 name: Build Android APK
 
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
+  push:
+    branches: [ "main" ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Prepare Android project files
+      - name: Generate Launcher Icons from icon-512.png
         run: |
           set -euo pipefail
-          mkdir -p android/app/src/main/java/com/loanledger/app
-          mkdir -p android/app/src/main/res/xml
-          mkdir -p android/app/src/main/res/values
-          mkdir -p android/app/src/main/res/mipmap-mdpi
-          mkdir -p android/app/src/main/res/mipmap-hdpi
-          mkdir -p android/app/src/main/res/mipmap-xhdpi
-          mkdir -p android/app/src/main/res/mipmap-xxhdpi
-          mkdir -p android/app/src/main/res/mipmap-xxxhdpi
-          mkdir -p android/gradle/wrapper
-
-          cat <<'EOF' > android/gradle.properties
-          android.useAndroidX=true
-          android.nonTransitiveRClass=true
-          org.gradle.jvmargs=-Xmx2048m
-          EOF
-
-          cat <<'EOF' > android/gradle/wrapper/gradle-wrapper.properties
-          distributionBase=GRADLE_USER_HOME
-          distributionPath=wrapper/dists
-          distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-bin.zip
-          zipStoreBase=GRADLE_USER_HOME
-          zipStorePath=wrapper/dists
-          EOF
-
-          cat <<'EOF' > android/settings.gradle
-          pluginManagement {
-            repositories {
-              google()
-              mavenCentral()
-              gradlePluginPortal()
-            }
-          }
-          dependencyResolutionManagement {
-            repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-            repositories {
-              google()
-              mavenCentral()
-            }
-          }
-          rootProject.name = "LoanTracker"
-          include ':app'
-          EOF
-
-          cat <<'EOF' > android/build.gradle
-          plugins {
-            id 'com.android.application' version '8.5.2' apply false
-            id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
-          }
-          EOF
-
-          cat <<'EOF' > android/app/build.gradle
-          plugins {
-            id 'com.android.application'
-            id 'org.jetbrains.kotlin.android'
-          }
-
-          android {
-            namespace "com.loanledger.app"
-            compileSdk 34
-
-            defaultConfig {
-              applicationId "com.loanledger.app"
-              minSdk 24
-              targetSdk 34
-              versionCode 55
-              versionName "5.5"
-            }
-
-            buildTypes {
-              release {
-                minifyEnabled false
-              }
-            }
-
-            compileOptions {
-              sourceCompatibility JavaVersion.VERSION_17
-              targetCompatibility JavaVersion.VERSION_17
-            }
-            kotlinOptions {
-              jvmTarget = "17"
-            }
-          }
-
-          dependencies {
-            implementation "androidx.core:core-ktx:1.13.1"
-            implementation "androidx.appcompat:appcompat:1.7.0"
-            implementation "androidx.activity:activity-ktx:1.9.0"
-            implementation "androidx.swiperefreshlayout:swiperefreshlayout:1.1.0"
-          }
-          EOF
-
-          cat <<'EOF' > android/app/src/main/res/values/strings.xml
-          <resources>
-            <string name="app_name">Personal Loan Ledger</string>
-          </resources>
-          EOF
-
-          cat <<'EOF' > android/app/src/main/res/xml/file_paths.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <paths xmlns:android="http://schemas.android.com/apk/res/android">
-            <external-path name="downloads" path="Download/" />
-          </paths>
-          EOF
-
-          cat <<'EOF' > android/app/src/main/res/values/themes.xml
-          <resources xmlns:android="http://schemas.android.com/apk/res/android">
-            <style name="Theme.LoanTracker" parent="Theme.AppCompat.Light.NoActionBar">
-              <item name="android:statusBarColor">#0F275C</item>
-              <item name="android:navigationBarColor">#0F275C</item>
-            </style>
-          </resources>
-          EOF
-
-          cat <<'EOF' > android/app/src/main/AndroidManifest.xml
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-            <uses-permission android:name="android.permission.INTERNET" />
-            <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
-
-            <application
-              android:label="@string/app_name"
-              android:icon="@mipmap/ic_launcher"
-              android:roundIcon="@mipmap/ic_launcher_round"
-              android:theme="@style/Theme.LoanTracker"
-              android:usesCleartextTraffic="true">
-
-              <activity
-                android:name=".MainActivity"
-                android:exported="true"
-                android:configChanges="orientation|screenSize|keyboardHidden">
-                <intent-filter>
-                  <action android:name="android.intent.action.MAIN" />
-                  <category android:name="android.intent.category.LAUNCHER" />
-                </intent-filter>
-              </activity>
-
-              <provider
-                android:name="androidx.core.content.FileProvider"
-                android:authorities="${applicationId}.fileprovider"
-                android:exported="false"
-                android:grantUriPermissions="true">
-                <meta-data
-                  android:name="android.support.FILE_PROVIDER_PATHS"
-                  android:resource="@xml/file_paths" />
-              </provider>
-            </application>
-          </manifest>
-          EOF
-
-      - name: Generate shield rupee icons if missing
-        run: |
-          python3 - <<'PYEOF'
-          import os, math, struct, zlib
-
-          def render_icon(size):
-              s = size * 2
-              buf = bytearray(s * s * 4)
-
-              def set_px(x, y, r, g, b, a=255):
-                  if 0 <= x < s and 0 <= y < s:
-                      idx = (y * s + x) * 4
-                      sa, da = a / 255.0, buf[idx + 3] / 255.0
-                      oa = sa + da * (1.0 - sa)
-                      if oa <= 0:
-                          return
-                      buf[idx]     = int((r * sa + buf[idx]     * da * (1.0 - sa)) / oa)
-                      buf[idx + 1] = int((g * sa + buf[idx + 1] * da * (1.0 - sa)) / oa)
-                      buf[idx + 2] = int((b * sa + buf[idx + 2] * da * (1.0 - sa)) / oa)
-                      buf[idx + 3] = int(oa * 255)
-
-              def fill_circle(cx, cy, rad, col):
-                  r2 = rad * rad
-                  for y in range(max(0, int(cy - rad - 1)), min(s, int(cy + rad + 2))):
-                      dy = y - cy
-                      for x in range(max(0, int(cx - rad - 1)), min(s, int(cx + rad + 2))):
-                          dx = x - cx
-                          if dx*dx + dy*dy <= r2:
-                              set_px(x, y, *col)
-
-              def fill_rect(x0, y0, x1, y1, col):
-                  for y in range(max(0, int(y0)), min(s, int(y1))):
-                      for x in range(max(0, int(x0)), min(s, int(x1))):
-                          set_px(x, y, *col)
-
-              pad = s * 0.04
-              fill_rect(pad, pad, s - pad, s - pad, (15, 39, 92, 255))
-              for cx, cy in [
-                  (pad + s*0.14, pad + s*0.14),
-                  (s - pad - s*0.14, pad + s*0.14),
-                  (pad + s*0.14, s - pad - s*0.14),
-                  (s - pad - s*0.14, s - pad - s*0.14),
-              ]:
-                  fill_circle(cx, cy, s*0.14, (15, 39, 92, 255))
-
-              def draw_shield(scale_x, scale_y, col):
-                  top_y, mid_y, bot_y = s * (0.5 - 0.36 * scale_y), s * (0.5 + 0.05 * scale_y), s * (0.5 + 0.40 * scale_y)
-                  left_x, right_x, cx = s * (0.5 - 0.30 * scale_x), s * (0.5 + 0.30 * scale_x), s * 0.5
-                  for y in range(int(top_y), int(bot_y) + 1):
-                      if y <= mid_y:
-                          t = (y - top_y) / max(1.0, (mid_y - top_y))
-                          lx = cx - (cx - left_x) * (0.65 + 0.35 * t)
-                          rx = cx + (right_x - cx) * (0.65 + 0.35 * t)
-                      else:
-                          t = (y - mid_y) / max(1.0, (bot_y - mid_y))
-                          w_t = max(0.0, 1.0 - t * t)
-                          lx = cx - (right_x - cx) * w_t
-                          rx = cx + (right_x - cx) * w_t
-                      fill_rect(lx, y, rx, y + 1, col)
-
-              draw_shield(1.04, 1.04, (245, 196, 65, 255))
-              draw_shield(0.90, 0.90, (24, 96, 204, 255))
-
-              bar_w = s * 0.30
-              bar_h = max(3, int(s * 0.055))
-              fill_rect(s*0.36, s*0.30, s*0.36 + bar_w, s*0.30 + bar_h, (255, 255, 255, 255))
-              fill_rect(s*0.36, s*0.41, s*0.36 + bar_w, s*0.41 + bar_h, (255, 255, 255, 255))
-
-              rad = s * 0.14
-              for deg in range(-90, 91):
-                  ang = math.radians(deg)
-                  fill_circle(s*0.38 + math.cos(ang)*rad*1.15, s*0.44 + math.sin(ang)*rad, bar_h*0.55, (255, 255, 255, 255))
-
-              for i in range(41):
-                  t = i / 40.0
-                  fill_circle(s*0.37 + t*(s*0.27), s*0.56 + t*(s*0.20), bar_h*0.55, (255, 255, 255, 255))
-
-              out = bytearray(size * size * 4)
-              for y in range(size):
-                  for x in range(size):
-                      for c in range(4):
-                          out[(y*size + x)*4 + c] = (
-                              buf[((y*2)*s + (x*2))*4 + c] +
-                              buf[((y*2)*s + (x*2+1))*4 + c] +
-                              buf[((y*2+1)*s + (x*2))*4 + c] +
-                              buf[((y*2+1)*s + (x*2+1))*4 + c]
-                          ) // 4
-
-              def chunk(tag, data):
-                  return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
-
-              raw = bytearray()
-              for y in range(size):
-                  raw.append(0)
-                  raw.extend(out[y*size*4:(y+1)*size*4])
-              ihdr = struct.pack("!IIBBBBB", size, size, 8, 6, 0, 0, 0)
-              return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
-
-          for folder, sz in {
-              "mipmap-mdpi": 48,
-              "mipmap-hdpi": 72,
-              "mipmap-xhdpi": 96,
-              "mipmap-xxhdpi": 144,
-              "mipmap-xxxhdpi": 192,
-          }.items():
-              dst = f"android/app/src/main/res/{folder}/ic_launcher.png"
-              if not os.path.exists(dst):
-                  png = render_icon(sz)
-                  open(dst, "wb").write(png)
-                  open(f"android/app/src/main/res/{folder}/ic_launcher_round.png", "wb").write(png)
-          PYEOF
-
-      - name: Write MainActivity.kt
-        run: |
-          cat <<'EOF' > android/app/src/main/java/com/loanledger/app/MainActivity.kt
-          package com.loanledger.app
-
-          import android.annotation.SuppressLint
-          import android.content.ContentValues
-          import android.content.Intent
-          import android.graphics.Color
-          import android.net.Uri
-          import android.os.Build
-          import android.os.Bundle
-          import android.os.Environment
-          import android.provider.MediaStore
-          import android.util.Base64
-          import android.view.View
-          import android.webkit.ConsoleMessage
-          import android.webkit.ValueCallback
-          import android.webkit.WebChromeClient
-          import android.webkit.WebSettings
-          import android.webkit.WebView
-          import android.webkit.WebViewClient
-          import android.widget.FrameLayout
-          import android.widget.ProgressBar
-          import android.widget.Toast
-          import androidx.activity.result.contract.ActivityResultContracts
-          import androidx.appcompat.app.AppCompatActivity
-          import androidx.core.content.FileProvider
-          import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-          import java.io.File
-          import java.io.FileOutputStream
-
-          class MainActivity : AppCompatActivity() {
-
-            private lateinit var webView: WebView
-            private lateinit var swipeRefresh: SwipeRefreshLayout
-            private lateinit var progressBar: ProgressBar
-            private var filePathCallback: ValueCallback<Array<Uri>>? = null
-            private val targetUrl = "https://rohan07-king.github.io/loan-ledger/"
-
-            private val webFileChooser = registerForActivityResult(
-              ActivityResultContracts.StartActivityForResult()
-            ) { result ->
-              val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-              filePathCallback?.onReceiveValue(uris)
-              filePathCallback = null
-            }
-
-            private val jsonPickerLauncher = registerForActivityResult(
-              ActivityResultContracts.OpenDocument()
-            ) { uri: Uri? ->
-              if (uri == null) {
-                runJs("window.receiveAndroidBackupJson && window.receiveAndroidBackupJson('');")
-                return@registerForActivityResult
-              }
-              try {
-                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-                val encoded = Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-                runJs(
-                  "if(window.receiveAndroidBackupJson){" +
-                    "const bytes=Uint8Array.from(atob('" + encoded + "'),c=>c.charCodeAt(0));" +
-                    "window.receiveAndroidBackupJson(new TextDecoder().decode(bytes));" +
-                  "}"
-                )
-              } catch (e: Exception) {
-                Toast.makeText(this, "JSON read failed", Toast.LENGTH_SHORT).show()
-              }
-            }
-
-            @SuppressLint("SetJavaScriptEnabled")
-            override fun onCreate(savedInstanceState: Bundle?) {
-              super.onCreate(savedInstanceState)
-
-              val root = FrameLayout(this)
-              swipeRefresh = SwipeRefreshLayout(this).apply {
-                setColorSchemeColors(Color.parseColor("#1860CC"))
-              }
-              webView = WebView(this)
-              progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 100
-                progressTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#F5C441"))
-                layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 8)
-              }
-
-              swipeRefresh.addView(webView)
-              root.addView(swipeRefresh)
-              root.addView(progressBar)
-              setContentView(root)
-
-              swipeRefresh.setOnRefreshListener { webView.reload() }
-
-              with(webView.settings) {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                allowFileAccess = true
-                allowContentAccess = true
-                mediaPlaybackRequiresUserGesture = false
-                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-              }
-
-              webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
-              webView.webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url: String?) {
-                  swipeRefresh.isRefreshing = false
-                }
-                override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean = false
-              }
-
-              webView.webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                  progressBar.progress = newProgress
-                  progressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
-                }
-
-                override fun onShowFileChooser(
-                  webView: WebView?,
-                  filePathCallback: ValueCallback<Array<Uri>>?,
-                  fileChooserParams: FileChooserParams?
-                ): Boolean {
-                  this@MainActivity.filePathCallback?.onReceiveValue(null)
-                  this@MainActivity.filePathCallback = filePathCallback
-                  return try {
-                    val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                      addCategory(Intent.CATEGORY_OPENABLE)
-                      type = "*/*"
-                    }
-                    webFileChooser.launch(intent)
-                    true
-                  } catch (e: Exception) {
-                    this@MainActivity.filePathCallback = null
-                    false
-                  }
-                }
-
-                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean = true
-              }
-
-              webView.loadUrl(targetUrl)
-            }
-
-            private fun runJs(script: String) {
-              runOnUiThread { webView.evaluateJavascript(script, null) }
-            }
-
-            private fun writeBytesToLoanTrackerFolder(bytes: ByteArray, fileName: String, mimeType: String): File? {
-              return try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                  val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/loan-traker")
-                  }
-                  val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
-                  contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                }
-                val dir = File(
-                  Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                  "loan-traker"
-                )
-                if (!dir.exists()) dir.mkdirs()
-                val outFile = File(dir, fileName)
-                FileOutputStream(outFile).use { it.write(bytes) }
-                outFile
-              } catch (e: Exception) {
-                null
-              }
-            }
-
-            inner class AndroidBridge {
-              @android.webkit.JavascriptInterface
-              fun exportPdfBase64ToLoanTracker(base64: String, baseName: String): String {
-                return try {
-                  val cleanName = baseName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                  val fileName = if (cleanName.endsWith(".pdf", true)) cleanName else "$cleanName.pdf"
-                  val bytes = Base64.decode(base64, Base64.DEFAULT)
-                  val saved = writeBytesToLoanTrackerFolder(bytes, fileName, "application/pdf")
-                  if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
-                } catch (e: Exception) {
-                  "ERR:${e.message}"
-                }
-              }
-
-              @android.webkit.JavascriptInterface
-              fun openPdfPreview(base64: String, fileName: String) {
-                try {
-                  val safeName = if (fileName.endsWith(".pdf", true)) fileName else "$fileName.pdf"
-                  val bytes = Base64.decode(base64, Base64.DEFAULT)
-                  val file = writeBytesToLoanTrackerFolder(bytes, safeName, "application/pdf") ?: return
-                  val uri = FileProvider.getUriForFile(
-                    this@MainActivity,
-                    "${applicationContext.packageName}.fileprovider",
-                    file
-                  )
-                  val intent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "application/pdf")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                  }
-                  runOnUiThread {
-                    startActivity(Intent.createChooser(intent, "Preview PDF"))
-                  }
-                } catch (e: Exception) {
-                  runOnUiThread {
-                    Toast.makeText(this@MainActivity, "PDF preview error", Toast.LENGTH_SHORT).show()
-                  }
-                }
-              }
-
-              @android.webkit.JavascriptInterface
-              fun pickJsonBackup() {
-                runOnUiThread {
-                  jsonPickerLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                }
-              }
-
-              @android.webkit.JavascriptInterface
-              fun exportJsonToDownloads(jsonStr: String, baseName: String): String {
-                val fileName = "$baseName.json"
-                val saved = writeBytesToLoanTrackerFolder(jsonStr.toByteArray(Charsets.UTF_8), fileName, "application/json")
-                return if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
-              }
-
-              @android.webkit.JavascriptInterface
-              fun exportCsvToDownloads(csvStr: String, baseName: String): String {
-                val fileName = "$baseName.csv"
-                val saved = writeBytesToLoanTrackerFolder(csvStr.toByteArray(Charsets.UTF_8), fileName, "text/csv")
-                return if (saved != null) "OK:Download/loan-traker/$fileName" else "ERR:SAVE_FAILED"
-              }
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun onBackPressed() {
-              if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
-            }
-          }
-          EOF
-
-      - name: Build APK
-        run: |
-          cd android
-          if [ ! -x ./gradlew ]; then
-            gradle wrapper --gradle-version 8.7 --distribution-type bin --no-daemon
-            chmod +x ./gradlew
+          if [ -f icon-512.png ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+            mkdir -p app/src/main/res/mipmap-mdpi app/src/main/res/mipmap-hdpi app/src/main/res/mipmap-xhdpi app/src/main/res/mipmap-xxhdpi app/src/main/res/mipmap-xxxhdpi
+            magick icon-512.png -resize 48x48 app/src/main/res/mipmap-mdpi/ic_launcher.png 2>/dev/null || convert icon-512.png -resize 48x48 app/src/main/res/mipmap-mdpi/ic_launcher.png
+            magick icon-512.png -resize 72x72 app/src/main/res/mipmap-hdpi/ic_launcher.png 2>/dev/null || convert icon-512.png -resize 72x72 app/src/main/res/mipmap-hdpi/ic_launcher.png
+            magick icon-512.png -resize 96x96 app/src/main/res/mipmap-xhdpi/ic_launcher.png 2>/dev/null || convert icon-512.png -resize 96x96 app/src/main/res/mipmap-xhdpi/ic_launcher.png
+            magick icon-512.png -resize 144x144 app/src/main/res/mipmap-xxhdpi/ic_launcher.png 2>/dev/null || convert icon-512.png -resize 144x144 app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+            magick icon-512.png -resize 192x192 app/src/main/res/mipmap-xxxhdpi/ic_launcher.png 2>/dev/null || convert icon-512.png -resize 192x192 app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
           fi
-          ./gradlew assembleDebug --no-daemon
-          mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Loan-Tracker-v5.5.apk
 
-      - name: Upload APK Artifact
+      - name: Accept Android SDK Licenses
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          mkdir -p "$ANDROID_HOME/licenses"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-34" "build-tools;34.0.0" >/dev/null 2>&1 || true
+
+      - name: Decode Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "Missing KEYSTORE_BASE64 secret"
+            exit 1
+          fi
+          mkdir -p app/keystore
+          echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > app/keystore/release.jks
+
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export ORG_GRADLE_PROJECT_RELEASE_STORE_FILE="$(pwd)/app/keystore/release.jks"
+          export ORG_GRADLE_PROJECT_RELEASE_STORE_PASSWORD="$KEYSTORE_PASSWORD"
+          export ORG_GRADLE_PROJECT_RELEASE_KEY_ALIAS="$KEY_ALIAS"
+          export ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD="$KEY_PASSWORD"
+          if [ ! -f ./gradlew ]; then
+            gradle wrapper --gradle-version 8.7 --distribution-type bin --no-daemon
+          fi
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Rename Release APK
+        run: |
+          set -euo pipefail
+          OUT_DIR="app/build/outputs/apk/release"
+          TARGET="$OUT_DIR/Loan-Tracker-v5.5.apk"
+          SRC_APK=$(find "$OUT_DIR" -maxdepth 1 -name "*.apk" ! -name "Loan-Tracker-v5.5.apk" | head -n 1)
+          if [ -z "$SRC_APK" ]; then
+            echo "No release APK found in $OUT_DIR"
+            exit 1
+          fi
+          mv "$SRC_APK" "$TARGET"
+
+      - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
           name: Loan-Tracker-v5.5-apk
-          path: android/app/build/outputs/apk/debug/Loan-Tracker-v5.5.apk
+          path: app/build/outputs/apk/release/Loan-Tracker-v5.5.apk
+          if-no-files-found: error
