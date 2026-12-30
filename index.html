@@ -1110,6 +1110,11 @@
       </div>
       <form id="editEntryForm" class="p-3 space-y-2" novalidate>
         <div id="editEntryError" class="hidden px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-medium"></div>
+        <div id="editLinkedLoanWrap" class="hidden">
+          <label for="editEntryLoanSelect" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Linked Loan</label>
+          <select id="editEntryLoanSelect"
+            class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#0B4EA2]"></select>
+        </div>
         <div>
           <label for="editEntryAmountInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Amount (₹) *</label>
           <input id="editEntryAmountInput" type="number" min="1" step="1" inputmode="numeric"
@@ -1964,6 +1969,22 @@
         byId("editEntryDateInput").value = entry.date || todayISO();
         byId("editEntryTimeInput").value = entry.time || nowTimeHHMM();
         byId("editEntryNoteInput").value = entry.note || "";
+        var loanWrap = byId("editLinkedLoanWrap");
+        var loanSel = byId("editEntryLoanSelect");
+        if (loanWrap && loanSel) {
+          if (isLoan && Array.isArray(lender.loans) && lender.loans.length) {
+            var opts = '<option value="">-- Select Linked Loan --</option>';
+            lender.loans.forEach(function (ln) {
+              var selAttr = (entry.loanId && ln.id === entry.loanId) ? ' selected' : '';
+              opts += '<option value="' + escapeHtml(ln.id) + '"' + selAttr + '>' + escapeHtml(ln.label || "Loan") + '</option>';
+            });
+            loanSel.innerHTML = opts;
+            loanWrap.classList.remove("hidden");
+          } else {
+            loanSel.innerHTML = "";
+            loanWrap.classList.add("hidden");
+          }
+        }
         pendingEditAttachments = Array.isArray(entry.attachments) ? entry.attachments.slice(0, 4) : [];
         renderAttachmentPreviews("edit");
         byId("editEntryModal").classList.remove("hidden");
@@ -2978,9 +2999,22 @@
         entry.amount = amt; entry.date = dt; entry.time = tm; entry.note = note;
         entry.attachments = pendingEditAttachments.slice(0, 4);
         pendingEditAttachments = [];
-        if (entry.type === "loan" && entry.loanId) {
-          var ln = lender.loans.find(function (x) { return x.id === entry.loanId; });
-          if (ln) { ln.principal = amt; if (ln.tenureMonths > 0) ln.monthlyEmi = Math.ceil(amt / ln.tenureMonths); }
+        if (entry.type === "loan") {
+          var loanSelEl = byId("editEntryLoanSelect");
+          var chosenLoanId = (loanSelEl && loanSelEl.value) ? loanSelEl.value : entry.loanId;
+          var oldLoan = entry.loanId ? lender.loans.find(function (x) { return x.id === entry.loanId; }) : null;
+          var newLoan = chosenLoanId ? lender.loans.find(function (x) { return x.id === chosenLoanId; }) : null;
+          if (newLoan) {
+            entry.loanId = newLoan.id;
+            newLoan.principal = amt;
+            if (newLoan.tenureMonths > 0) newLoan.monthlyEmi = Math.ceil(amt / newLoan.tenureMonths);
+            if (note && note !== (oldLoan && oldLoan.label)) {
+              newLoan.label = note;
+            }
+          } else if (oldLoan) {
+            oldLoan.principal = amt;
+            if (oldLoan.tenureMonths > 0) oldLoan.monthlyEmi = Math.ceil(amt / oldLoan.tenureMonths);
+          }
         }
         recalculateLenderLoansFromEntries(lender); saveUserState(); byId("editEntryModal").classList.add("hidden"); openEntryDetails(entry.id); renderHome(); showToast("Entry updated.");
       });
