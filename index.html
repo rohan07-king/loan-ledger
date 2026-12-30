@@ -2115,9 +2115,9 @@
           }).join("");
         }
         var sel = byId("customPayLoanSelect"), opts = '<option value="">Auto (FIFO across active loans)</option>';
-        lender.loans.forEach(function (ln) {
+        lender.loans.filter(function (ln) { return !isLoanClosed(ln); }).forEach(function (ln) {
           var rem = getLoanRemaining(ln);
-          opts += '<option value="' + escapeHtml(ln.id) + '">' + escapeHtml(ln.label) + (rem > 0 ? ' (Rem: ' + formatINR(rem) + ')' : ' (Closed)') + '</option>';
+          opts += '<option value="' + escapeHtml(ln.id) + '">' + escapeHtml(ln.label) + ' (Rem: ' + formatINR(rem) + ')</option>';
         });
         sel.innerHTML = opts;
         byId("payEmiModal").classList.remove("hidden");
