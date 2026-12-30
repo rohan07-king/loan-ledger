@@ -52,6 +52,13 @@
       width: 4px;
       height: 4px;
     }
+    @keyframes upcomingFlash {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.992); }
+    }
+    .upcoming-emi-flash {
+      animation: upcomingFlash 1.25s ease-in-out infinite;
+    }
     .scrollbar-thin::-webkit-scrollbar-thumb {
       background: #CBD5E1;
       border-radius: 9999px;
@@ -455,6 +462,17 @@
           </svg>
           <input id="searchInput" type="search" autocomplete="off"
             class="w-full pl-9 pr-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-900 shadow-xs focus:outline-none focus:border-[#0B4EA2]" />
+        </div>
+
+        <div id="upcomingEmiBanner" class="hidden bg-white rounded-xl border border-amber-200 shadow-xs overflow-hidden">
+          <button type="button" id="toggleUpcomingEmiBtn" class="w-full px-3 py-1.5 bg-amber-50/90 border-b border-amber-100 flex items-center justify-between gap-2 text-left hover:bg-amber-100/70 transition">
+            <span class="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-800 whitespace-nowrap">
+              <span class="upcoming-emi-flash">Upcoming Due Emi</span>
+              <span id="upcomingEmiChevron" class="text-amber-700">▾</span>
+            </span>
+            <span id="upcomingEmiCount" class="text-[10px] font-bold text-amber-700 tabular-nums whitespace-nowrap">0 dues</span>
+          </button>
+          <div id="upcomingEmiList" class="hidden divide-y divide-slate-100 max-h-40 overflow-y-auto scrollbar-thin"></div>
         </div>
 
         <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-thin">
@@ -1110,11 +1128,6 @@
       </div>
       <form id="editEntryForm" class="p-3 space-y-2" novalidate>
         <div id="editEntryError" class="hidden px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-medium"></div>
-        <div id="editLinkedLoanWrap" class="hidden">
-          <label for="editEntryLoanSelect" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Linked Loan</label>
-          <select id="editEntryLoanSelect"
-            class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#0B4EA2]"></select>
-        </div>
         <div>
           <label for="editEntryAmountInput" class="block text-[10px] font-semibold text-slate-700 mb-0.5">Amount (₹) *</label>
           <input id="editEntryAmountInput" type="number" min="1" step="1" inputmode="numeric"
@@ -1759,6 +1772,58 @@
         byId("kpiTotalLoan").textContent = formatINR(totalLoan);
         byId("kpiTotalPaid").textContent = formatINR(totalPaid);
 
+        var upcomingItems = [];
+        state.lenders.forEach(function (l) {
+          (l.loans || []).forEach(function (ln) {
+            if (isLoanClosed(ln)) return;
+            var nextDue = getNextDueDate(ln);
+            if (!nextDue) return;
+            var diff = daysDiffFromToday(nextDue);
+            if (diff <= 6) {
+              var rem = getLoanRemaining(ln);
+              var emiAmt = Math.min(rem, Math.round(Number(ln.monthlyEmi) || rem));
+              upcomingItems.push({
+                lenderId: l.id,
+                lenderName: l.name,
+                label: ln.label,
+                dueDate: nextDue,
+                diff: diff,
+                amount: emiAmt
+              });
+            }
+          });
+        });
+        upcomingItems.sort(function (a, b) { return a.diff - b.diff; });
+        var upBanner = byId("upcomingEmiBanner");
+        var upList = byId("upcomingEmiList");
+        var upCount = byId("upcomingEmiCount");
+        var upChev = byId("upcomingEmiChevron");
+        if (upBanner && upList && upCount) {
+          if (upcomingItems.length) {
+            upCount.textContent = upcomingItems.length + (upcomingItems.length === 1 ? " due" : " dues");
+            if (upChev) upChev.textContent = expandedSchedules["__upcoming_emi__"] ? "▴" : "▾";
+            upList.classList.toggle("hidden", !expandedSchedules["__upcoming_emi__"]);
+            upList.innerHTML = upcomingItems.map(function (it) {
+              var statusText = it.diff < 0 ? ("Overdue " + Math.abs(it.diff) + "d") : (it.diff === 0 ? "Due Today" : ("In " + it.diff + "d"));
+              var statusCls = it.diff < 0 ? "bg-red-50 text-[#C62828]" : (it.diff === 0 ? "bg-amber-100 text-amber-900" : "bg-blue-50 text-[#0B4EA2]");
+              return '<button type="button" data-lender-id="' + escapeHtml(it.lenderId) + '" class="w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 transition">' +
+                '<div class="min-w-0">' +
+                  '<div class="text-[11px] font-bold text-slate-900 truncate">' + escapeHtml(it.lenderName) + ' <span class="font-medium text-slate-500">• ' + escapeHtml(it.label) + '</span></div>' +
+                  '<div class="text-[10px] text-slate-500 tabular-nums">Due: ' + formatShortDate(it.dueDate) + '</div>' +
+                '</div>' +
+                '<div class="flex items-center gap-1.5 shrink-0">' +
+                  '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold nowrap-badge ' + statusCls + '">' + escapeHtml(statusText) + '</span>' +
+                  '<span class="text-[11px] font-extrabold text-[#C62828] tabular-nums whitespace-nowrap">' + formatINR(it.amount) + '</span>' +
+                '</div>' +
+              '</button>';
+            }).join("");
+            upBanner.classList.remove("hidden");
+          } else {
+            upBanner.classList.add("hidden");
+            upList.innerHTML = "";
+          }
+        }
+
         var q = searchQuery.trim().toLowerCase();
         var filtered = state.lenders.filter(function (l) {
           if (q && l.name.toLowerCase().indexOf(q) === -1) return false;
@@ -1969,22 +2034,6 @@
         byId("editEntryDateInput").value = entry.date || todayISO();
         byId("editEntryTimeInput").value = entry.time || nowTimeHHMM();
         byId("editEntryNoteInput").value = entry.note || "";
-        var loanWrap = byId("editLinkedLoanWrap");
-        var loanSel = byId("editEntryLoanSelect");
-        if (loanWrap && loanSel) {
-          if (isLoan && Array.isArray(lender.loans) && lender.loans.length) {
-            var opts = '<option value="">-- Select Linked Loan --</option>';
-            lender.loans.forEach(function (ln) {
-              var selAttr = (entry.loanId && ln.id === entry.loanId) ? ' selected' : '';
-              opts += '<option value="' + escapeHtml(ln.id) + '"' + selAttr + '>' + escapeHtml(ln.label || "Loan") + '</option>';
-            });
-            loanSel.innerHTML = opts;
-            loanWrap.classList.remove("hidden");
-          } else {
-            loanSel.innerHTML = "";
-            loanWrap.classList.add("hidden");
-          }
-        }
         pendingEditAttachments = Array.isArray(entry.attachments) ? entry.attachments.slice(0, 4) : [];
         renderAttachmentPreviews("edit");
         byId("editEntryModal").classList.remove("hidden");
@@ -2846,6 +2895,11 @@
         if (lenderBtn) { openDetailView(lenderBtn.getAttribute("data-lender-id")); return; }
         var pickBtn = target.closest("[data-pick-name]");
         if (pickBtn) { openAccountForm(null, pickBtn.getAttribute("data-pick-name")); return; }
+        if (target.closest("#toggleUpcomingEmiBtn")) {
+          expandedSchedules["__upcoming_emi__"] = !expandedSchedules["__upcoming_emi__"];
+          renderHome();
+          return;
+        }
         var schedBtn = target.closest("[data-toggle-sched]");
         if (schedBtn) { var sid = schedBtn.getAttribute("data-toggle-sched"); expandedSchedules[sid] = !expandedSchedules[sid]; renderDetailView(); return; }
         var entryBtn = target.closest("[data-entry-id]");
@@ -2999,22 +3053,9 @@
         entry.amount = amt; entry.date = dt; entry.time = tm; entry.note = note;
         entry.attachments = pendingEditAttachments.slice(0, 4);
         pendingEditAttachments = [];
-        if (entry.type === "loan") {
-          var loanSelEl = byId("editEntryLoanSelect");
-          var chosenLoanId = (loanSelEl && loanSelEl.value) ? loanSelEl.value : entry.loanId;
-          var oldLoan = entry.loanId ? lender.loans.find(function (x) { return x.id === entry.loanId; }) : null;
-          var newLoan = chosenLoanId ? lender.loans.find(function (x) { return x.id === chosenLoanId; }) : null;
-          if (newLoan) {
-            entry.loanId = newLoan.id;
-            newLoan.principal = amt;
-            if (newLoan.tenureMonths > 0) newLoan.monthlyEmi = Math.ceil(amt / newLoan.tenureMonths);
-            if (note && note !== (oldLoan && oldLoan.label)) {
-              newLoan.label = note;
-            }
-          } else if (oldLoan) {
-            oldLoan.principal = amt;
-            if (oldLoan.tenureMonths > 0) oldLoan.monthlyEmi = Math.ceil(amt / oldLoan.tenureMonths);
-          }
+        if (entry.type === "loan" && entry.loanId) {
+          var ln = lender.loans.find(function (x) { return x.id === entry.loanId; });
+          if (ln) { ln.principal = amt; if (ln.tenureMonths > 0) ln.monthlyEmi = Math.ceil(amt / ln.tenureMonths); }
         }
         recalculateLenderLoansFromEntries(lender); saveUserState(); byId("editEntryModal").classList.add("hidden"); openEntryDetails(entry.id); renderHome(); showToast("Entry updated.");
       });
